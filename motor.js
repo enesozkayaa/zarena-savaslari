@@ -740,6 +740,11 @@ const Motor = (() => {
     p.yon = yon; p.cd = s.bekleme; p.sonSaldiri = A.t; p.blk = false;
     A.olaylar.push(['sv', p.no]);
     if (s.tur === 'atis') {
+      if (s.geritep && rnd() < s.geritep) {   // ➰ lastik geri tepti: atan kendine vurur
+        A.olaylar.push(['geritep', p.no]);
+        hasarVer(p, p, s, p.manaT > 0, yon + Math.PI);
+        return;
+      }
       const dx = Math.sin(yon), dz = Math.cos(yon);
       const e = Math.max(-0.5, Math.min(1.2, egim || 0)), ce = Math.cos(e);
       A.mermiler.push({ id: ++A.mermiNo, sahip: p.no, x: p.x + dx * 0.6, z: p.z + dz * 0.6, y: MERMI_Y, vx: dx * s.mhiz * ce, vz: dz * s.mhiz * ce, vy: Math.sin(e) * s.mhiz, omur: s.menzil / s.mhiz, s, mana: p.manaT > 0, tur: s.mermi });

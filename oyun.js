@@ -5,7 +5,7 @@
 // =============================================================
 
 const Oyun = (() => {
-  const SURUM = 21;   // sw.js ONBELLEK numarasıyla aynı tut; oyuncular farklı sürümdeyse uyarı çıkar
+  const SURUM = 22;   // sw.js ONBELLEK numarasıyla aynı tut; oyuncular farklı sürümdeyse uyarı çıkar
   const $ = id => document.getElementById(id);
   const E = Esya;
   Sahne.kur($('sahne'));
@@ -602,6 +602,7 @@ const Oyun = (() => {
     if (x.can) p.push(`❤️ +${Math.round(x.can * E.CAN_CARPAN)} can`);
     if (x.zirh) p.push(`🪨 %${Math.round(x.zirh * 100)} zırh`);
     if (x.hiz) p.push(`${x.hiz > 0 ? '💨 +' : '🐌 -'}${Math.round(Math.abs(x.hiz) * 100)}% hız`);
+    if (x.geritep) p.push(`😵 %${Math.round(x.geritep * 100)} ihtimalle geri teper, kendine vurursun`);
     if (x.ozel) p.push('✨ ' + x.ozelYazi);
     if (setAcikMi()) E.setleriBul(x.id).forEach(st => p.push(`🧩 ${st.emoji} ${st.ad} seti: ${E.SET_PARCA} parça = ${st.yazi}`));
     return p;
@@ -1148,6 +1149,7 @@ const Oyun = (() => {
       case 'alan': buyukYazi('ALAN DARALIYOR!', 'Kırmızının dışında kalma, ortaya gel!', 1800); Ses.alan(); break;
       case 'alanHit': { const v = oyun.k.get(o[1]); if (v) Sahne.sayiGoster(v.h.position.x, 2.1, v.h.position.z, '-' + o[2], '#ff9a3a', 0.5); if (o[1] === bn) Ses.yanik(); break; }
       case 'mp': Sahne.mermiPatla(o[1], o[2], o[3]); if (o[3] === 'domates') Ses.sicrat(); break;
+      case 'geritep': { const v = oyun.k.get(o[1]); if (v) Sahne.partikul(v.h.position.x, 1.7, v.h.position.z, 0xd8604a, 10, 3); Ses.vur(0.8); akis(`➰ ${kacis(oyuncu(o[1]).ad)} lastiği kendi suratına attı!`); break; }
       case 'yansi': { const v = oyun.k.get(o[1]); if (v) Sahne.partikul(v.h.position.x, 1.2, v.h.position.z, 0xe0f4ff, 12, 4); Ses.blok(); akis(`🪞 ${kacis(oyuncu(o[1]).ad)} mermiyi geri yolladı!`); break; }
     }
   }

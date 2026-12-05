@@ -139,6 +139,7 @@ const Esya = (() => {
   e('silah', 'oyuncak', 'Oyuncak çekiç', '🪀', 2, { hasar: 2, menzil: 1.8, bekleme: 0.5, itme: 16, tur: 'yakin' }, 'oyuncak', 0xff3a3a);
   e('silah', 'su', 'Su tabancası', '🔫', 2, { hasar: 2, menzil: 9, bekleme: 0.2, itme: 1, tur: 'atis', mermi: 'su', mhiz: 15 }, 'su', 0x3a9ae8);
   e('silah', 'kurek', 'Kürek', '⛏️', 4, { hasar: 12, menzil: 2.2, bekleme: 0.65, itme: 9, tur: 'yakin' }, 'kurek', 0x8a5a2a);
+  e('silah', 'elastik', 'Lastik', '➰', 4, { hasar: 12, menzil: 11, bekleme: 0.65, itme: 3, tur: 'atis', mermi: 'lastik', mhiz: 18, geritep: 0.2 }, 'elastik', 0xd8604a);
   e('silah', 'terlik', 'Anne terliği', '🩴', 5, { hasar: 11, menzil: 12, bekleme: 0.7, itme: 6, tur: 'atis', mermi: 'terlik', mhiz: 17 }, 'terlikS', 0x3ab4e8);
   e('silah', 'gitar', 'Elektro gitar', '🎸', 6, { hasar: 20, menzil: 1.9, bekleme: 0.85, itme: 10, tur: 'yakin' }, 'gitar', 0xd8202a);
   e('silah', 'tirpan', 'Tırpan', '💀', 8, { hasar: 26, menzil: 2.6, bekleme: 0.95, itme: 6, tur: 'yakin' }, 'tirpan', 0x9aa0a8);

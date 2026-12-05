@@ -339,6 +339,9 @@ const Sahne = (() => {
     } else if (tur === 'terlik') {
       const t = new THREE.Mesh(PG('terlik', () => new THREE.BoxGeometry(0.14, 0.035, 0.3)), PM('terlik', () => new THREE.MeshStandardMaterial({ color: 0x3ab4e8 }))); t.rotation.z = 0.4; g.add(t);
       g.userData.dondur = true;
+    } else if (tur === 'lastik') {
+      const t = new THREE.Mesh(PG('lastik', () => new THREE.TorusGeometry(0.11, 0.022, 6, 18)), PM('lastik', () => new THREE.MeshStandardMaterial({ color: 0xd8604a, roughness: 0.6 }))); t.rotation.x = Math.PI / 2; g.add(t);
+      g.userData.dondur = true;
     } else if (tur === 'domates') {
       g.add(new THREE.Mesh(PG('domates', () => new THREE.SphereGeometry(0.14, 10, 8)), PM('domates', () => new THREE.MeshStandardMaterial({ color: 0xe8302a, roughness: 0.4 }))));
       const s = new THREE.Mesh(PG('sap', () => new THREE.BoxGeometry(0.08, 0.04, 0.08)), PM('sap', () => new THREE.MeshStandardMaterial({ color: 0x3a9a2a }))); s.position.y = 0.13; g.add(s);
