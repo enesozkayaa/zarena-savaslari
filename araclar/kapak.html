@@ -1,0 +1,61 @@
+<!doctype html>
+<!-- Fotoğraf stüdyosu: oyun dükkânı kapağı ve simge için çok kaliteli resim çizer. Oyunun parçası değil.
+     Aynı kare; ışık, gökyüzü ve mercek her seferinde azıcık kaydırılarak yüzlerce kez çizilir. Ortalaması alınınca
+     yumuşak gölge, gökyüzünden gelen gerçek dolgu ışığı ve fotoğraf makinesi bulanıklığı oluşur. -->
+<html lang="tr">
+<head>
+<meta charset="utf-8"><title>Zarena kapak</title>
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700;800;900&family=Cinzel:wght@600;800;900&display=block" rel="stylesheet">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#111;color:#fff;font:13px system-ui}#sahne{position:fixed;left:-9000px;top:0}#goster{position:fixed;inset:0;width:100%;height:100%;object-fit:contain}#bilgi{position:fixed;left:8px;top:8px;background:#000a;padding:3px 8px;border-radius:6px;white-space:pre}#bilgi:empty{display:none}</style>
+</head>
+<body>
+<canvas id="sahne"></canvas><canvas id="goster"></canvas><div id="bilgi">yükleniyor…</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js"></script>
+<script>
+const Q = new URLSearchParams(location.search), SURUM_ = '?v=' + Date.now();
+// Resmin boyutu pencereden bağımsız: oyun kodu pencere ölçüsünü buradan okur
+const BOY = { w: +(Q.get('w') || 1280), h: +(Q.get('h') || 800), k: +(Q.get('k') || 1) };
+for (const [a, f] of [['innerWidth', () => BOY.w], ['innerHeight', () => BOY.h], ['devicePixelRatio', () => BOY.k]]) Object.defineProperty(window, a, { get: f, set() { }, configurable: true });
+window.HATA = []; addEventListener('error', e => HATA.push(e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno)); addEventListener('unhandledrejection', e => HATA.push('SOZ ' + (e.reason?.stack || e.reason)));
+{ const e = console.error, w = console.warn; console.error = (...a) => { HATA.push(a.map(x => x?.stack || String(x)).join(' ').slice(0, 1500)); e(...a); }; console.warn = (...a) => { HATA.push('uyarı ' + a.map(String).join(' ').slice(0, 400)); w(...a); }; }
+window.KAPAK = null;
+
+// gorsel.js'in kopyası üstünde birkaç yer değişir (oyundaki dosyaya dokunulmaz):
+//   zKapak.x: 0 oyundaki gibi · 1 güneş karesi (gökyüzü dolgusu kapalı) · 2 gökyüzü karesi (ışık, göğün rastgele bir noktasından gelir) · 3 pano karesi (yan taraftaki büyük yumuşak ışık)
+function gorselYama(s) {
+  const d = (a, b) => { const n = s.split(a).length - 1; if (n !== 1) throw Error('yama yeri ' + n + ': ' + a.slice(0, 90)); s = s.replace(a, () => b); };
+  s = s.replace(/\r\n/g, '\n');
+  d('zMesaleA: { value: 0 },', 'zMesaleA: { value: 0 }, zKapak: { value: new T.Vector4(0, 6.2832, 0.3, 1) },');
+  d('zGolge = mix( zg0, zg1, zk );', 'zGolge = mix( zg0, zKapak.x > 1.5 ? 1.0 : zg1, zk );');
+  d('\tdirectLight.color *= zGolge;\n', `
+	#if defined( STANDARD ) && defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_CUBE_UV )
+	if ( zKapak.x > 1.5 && zKapak.x < 2.5 ) directLight.color = textureCubeUV( envMap, inverseTransformDirection( directLight.direction, viewMatrix ), zKapak.z ).rgb * zKapak.y;
+	if ( zKapak.x > 2.5 ) { float zUz = min( 1.0, zKapak.y / length( vViewPosition ) ); directLight.color *= zUz * zUz; }   // pano yakında durur: uzaktaki yerleri az aydınlatır
+	#endif
+	directLight.color *= zGolge;
+`);
+  d('uniform vec4 zMesale;\nuniform float zMesaleA;', 'uniform vec4 zMesale, zKapak;\nuniform float zMesaleA;');
+  d('reflectedLight.directDiffuse *= mix( 1.0, zOyuk, 0.45 );\n#endif\n', `reflectedLight.directDiffuse *= mix( 1.0, zOyuk, zKapak.x > 1.5 ? 1.0 : 0.45 );
+#endif
+#if defined( STANDARD ) && defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_CUBE_UV )
+	if ( zKapak.x > 1.5 ) { reflectedLight.indirectDiffuse = vec3( 0.0 ); reflectedLight.indirectSpecular = vec3( 0.0 ); if ( zKapak.x < 2.5 ) reflectedLight.directSpecular = vec3( 0.0 ); totalEmissiveRadiance = vec3( 0.0 ); }
+	else if ( zKapak.x > 0.5 ) { vec3 zYu = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ); reflectedLight.indirectDiffuse = getIBLIrradiance( - zYu ) * ( 0.5 - 0.5 * dot( geometryNormal, zYu ) ) * zKapak.w * BRDF_Lambert( material.diffuseColor ) * zOyuk; }
+#endif
+`);
+  d('let darOlur = true,', 'let darOlur = false,');                                   // renk hedefleri tam duyarlıkta
+  d('if (c.right !== yaricap) {', 'if (c.right !== yaricap || c.far !== uzaklik * 2) {');
+  d('golgeYerlestir(gunesY, merkez, A.alan, 60);\n      gunesY.shadow', 'golgeYerlestir(gunesY, window.KAPAK?.merkez || merkez, window.KAPAK?.alan || A.alan, window.KAPAK?.uz || 60);\n      gunesY.shadow');
+  d('if (gunesU.shadow.needsUpdate || kareNo % A.uzakHer === 0) {', 'if (!window.KAPAK?.gok && (gunesU.shadow.needsUpdate || kareNo % A.uzakHer === 0)) {');
+  d('bu.zSis.value = ORT.sis;', 'bu.zSis.value = ORT.sis; bu.zAO.value = window.KAPAK?.ao ?? 1;');
+  d('const pz = P.pz, k = M.pKuc.uniforms;', 'if (window.KAPAK?.ara && window.KAPAK.ara(P) === "dur") { olcBit(); return; }\n    const pz = P.pz, k = M.pKuc.uniforms;');
+  d('gec(M.son, null);', 'window.KAPAK?.son?.(su); gec(M.son, null);');
+  d('vec3( 1.30 ) ) * 1.03', 'vec3( zKon ) ) * 1.03'); d('uniform vec3 zGolgeR, zIsikR;', 'uniform vec3 zGolgeR, zIsikR; uniform float zKon;'); d('zSars: { value: 0 },', 'zSars: { value: 0 }, zKon: { value: 1.30 },');
+  d('get hedefler() { return P; },', 'get hedefler() { return P; }, get M() { return M; }, get gunesUzak() { return gunesU; },');
+  return s + '\n//# sourceURL=gorsel-kapak.js';
+}
+const DOSYA = ['gorsel', 'doku', 'gok', 'sekil', 'arena', 'insan-veri', 'model', 'esyalar', 'hareket', 'esya3b', 'silah3b', 'insan', 'fizik', 'efekt', 'aletler', 'seyirci-veri', 'seyirci', 'sahne', 'motor', 'araclar/kapak'];
+const ekle = (yol, metin) => new Promise((r, h) => { const s = document.createElement('script'); if (metin) { s.textContent = metin; document.body.append(s); return r(); } s.src = '../' + yol + '.js' + SURUM_; s.onload = r; s.onerror = () => h(Error('açılmadı ' + yol)); document.body.append(s); });
+(async () => { for (const d of DOSYA) await ekle(d, d === 'gorsel' ? gorselYama(await (await fetch('../gorsel.js' + SURUM_)).text()) : null); })().catch(e => { HATA.push(String(e.stack || e)); document.getElementById('bilgi').textContent = 'HATA ' + e; });
+</script>
+</body>
+</html>
