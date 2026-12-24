@@ -13,7 +13,7 @@ const Hareket = (() => {
 
   // ---------- Geçici nesneler ----------
   const tv = Array.from({ length: 24 }, () => new V3()), tq = Array.from({ length: 14 }, () => new Q4()), tm = new T.Matrix4(), X = new V3(1, 0, 0), Y = new V3(0, 1, 0), Z = new V3(0, 0, 1), eu = new T.Euler();
-  const _x = new V3(), _y = new V3(), _z = new V3();
+  const _x = new V3(), _y = new V3(), _z = new V3(), ACI = [0, 0, 0];
   // y ekseni kesin, z yaklaşık: dönüş
   function eksen(q, y, z) { _y.copy(y).normalize(); _x.crossVectors(_y, z); if (_x.lengthSq() < 1e-8) _x.crossVectors(_y, Math.abs(_y.z) < 0.9 ? Z : X); _x.normalize(); _z.crossVectors(_x, _y); tm.makeBasis(_x, _y, _z); return q.setFromRotationMatrix(tm); }
   function eksenX(q, y, x) { _y.copy(y).normalize(); _x.copy(x).addScaledVector(_y, -x.dot(_y)).normalize(); _z.crossVectors(_x, _y); tm.makeBasis(_x, _y, _z); return q.setFromRotationMatrix(tm); }
@@ -74,13 +74,30 @@ const Hareket = (() => {
   const ALKIS = [[P([-0.145, -0.150, 0.335], [0.10, 0.42, -0.9], [0.22, 0.86, 0.45]), P([0.145, -0.165, 0.330], [-0.10, 0.42, -0.9], [-0.22, 0.86, 0.45])], [P([0.020, -0.105, 0.375], [0.05, 0.42, -0.9], [0.05, 0.88, 0.46]), P([-0.020, -0.120, 0.370], [-0.05, 0.42, -0.9], [-0.05, 0.88, 0.46])]];
   const KUTLA = [S(P([-0.300, 0.420, 0.080], [0.3, 0.2, -1], [0.05, 1, 0.1]), P([0.300, 0.400, 0.080], [-0.3, 0.2, -1], [-0.05, 1, 0.1]), 0, -0.12, 0, 0, 0.0), S(P([-0.260, 0.230, 0.200], [0.4, 0.5, -0.8], [0.05, 0.85, 0.5]), P([0.260, 0.210, 0.200], [-0.4, 0.5, -0.8], [-0.05, 0.85, 0.5]), 0, 0.02, 0, 0, 0.06)];
 
+  // ================= Yürüyüş ve koşu =================
+  // Gerçek insan ölçümlerinden: [an, uyluğun açısı (öne +), dizin bükümü, ayak ucu (yukarı +)], derece.
+  // bas: ayak yere değdiği andan parmakların kalktığı ana; sal: bacağın havada öne savrulması.
+  const YURU = { bas: [[0, 22, 4, 20], [0.08, 22, 9, 8], [0.16, 20, 15, 0], [0.24, 16, 18, 0], [0.32, 12, 17, 0], [0.48, 3, 11, 0], [0.65, -6, 6, -3], [0.80, -14, 9, -18], [0.90, -16, 21, -38], [1, -12, 41, -58]],
+    sal: [[0, -12, 41, -58], [0.08, -6, 50, -62], [0.21, 3, 60, -50], [0.34, 12, 61, -32], [0.47, 19, 50, -15], [0.60, 23, 33, 0], [0.74, 25, 14, 11], [0.87, 24, 4, 18], [1, 22, 4, 20]] };
+  const KOSU = { bas: [[0, 27, 15, 8], [0.14, 24, 28, 0], [0.29, 18, 37, 0], [0.43, 11, 42, 0], [0.57, 2, 38, -2], [0.71, -9, 28, -14], [0.86, -19, 17, -36], [1, -26, 11, -62]],
+    sal: [[0, -26, 11, -62], [0.077, -28, 24, -80], [0.154, -22, 47, -95], [0.23, -10, 72, -105], [0.31, 4, 91, -105], [0.385, 17, 101, -92], [0.46, 28, 100, -72], [0.54, 36, 88, -48], [0.615, 41, 69, -28], [0.69, 43, 47, -10], [0.77, 42, 28, 4], [0.85, 38, 16, 10], [0.92, 33, 11, 11], [1, 27, 15, 8]] };
+  const EN = 49;
+  // eşit aralıklı, yumuşak tablo (radyan)
+  function tabloYap(L) { const o = new Float32Array(EN * 3); for (let i = 0; i < EN; i++) { const v = anDeger(L.map(e => [e[0], e]), i / (EN - 1) * 0.99999, e => e[1].slice(1)); for (let c = 0; c < 3; c++) o[i * 3 + c] = v[c] * PI / 180; } return o; }
+  let EGRI = null;
+  function egri(yer, kos, x, o) { const a = EGRI[yer], b = EGRI[yer + 'K'], f = kis(x, 0, 1) * (EN - 1), i = Math.min(EN - 2, f | 0), u = f - i, j = i * 3; for (let c = 0; c < 3; c++) { const A = a[j + c] + (a[j + 3 + c] - a[j + c]) * u, B = b[j + c] + (b[j + 3 + c] - b[j + c]) * u; o[c] = A + (B - A) * kos; } return o; }
+  // Koşarken kollar: el önde göğüs hizasına çıkar, arkada kalçanın yanına iner (dirsek ~90°)
+  const kolOn = g => P([g * 0.110, -0.085, 0.360], [-g * 0.15, 0.80, -0.50], [-g * 0.25, 0.50, 0.80]), kolArka = g => P([g * 0.250, -0.375, -0.090], [-g * 0.10, 0.89, 0.45], [0, -0.45, 0.89]), kolOrta = g => P([g * 0.205, -0.300, 0.145], [-g * 0.10, 1, 0], [-g * 0.10, 0.05, 1]);
+  const POMPA = [1, -1].map(g => { const a = kolOn(g), b = kolArka(g), o = kolOrta(g); return c => o.map((v, i) => v + c * (a[i] - b[i]) / 2 + c * c * ((a[i] + b[i]) / 2 - v)); });      // [sol, sağ]
+  const TASI_R = P([-0.235, -0.340, 0.180], [-0.10, 0.80, 0.58], [0.10, -0.52, 0.84]), TASI_IKI = P([-0.120, -0.370, 0.285], [0.42, 0.80, 0.42], [0.25, -0.45, 0.86]), TASI_DURT = P([-0.245, -0.330, 0.060], [0.12, 0.30, 0.94], [0.0, -0.94, 0.30]), TASI_KALKAN = P([0.205, -0.280, 0.300], [-0.10, 0.97, 0.20], [0.36, -0.18, 0.92]);
+
   // ================= Kurulum =================
   function kur(h, isk) {
     ISK = isk; K = isk.KNO; const J = Object.fromEntries(Object.entries(isk.J).map(([k, v]) => [k, new V3(...v)])), f = (a, b) => a.clone().sub(b), ay = v => new V3(-v.x, v.y, v.z);
-    if (!OF) { OF = { bel: f(J.bel, J.kalca), gogus: f(J.gogus, J.bel), boyun: f(J.boyun, J.gogus), bas: f(J.bas, J.boyun), kopru: [f(J.kopru, J.gogus)], omuz: [f(J.omuz, J.kopru)], uyluk: [f(J.uyluk, J.kalca)], top: f(J.parmak, J.bilek), ayakY: J.bilek.y, kalcaY: J.kalca.y }; ['kopru', 'omuz', 'uyluk'].forEach(k => OF[k].push(ay(OF[k][0]))); OF.topR = ay(OF.top); }
+    if (!OF) { OF = { bel: f(J.bel, J.kalca), gogus: f(J.gogus, J.bel), boyun: f(J.boyun, J.gogus), bas: f(J.bas, J.boyun), kopru: [f(J.kopru, J.gogus)], omuz: [f(J.omuz, J.kopru)], uyluk: [f(J.uyluk, J.kalca)], top: f(J.parmak, J.bilek), ayakY: J.bilek.y, kalcaY: J.kalca.y }; ['kopru', 'omuz', 'uyluk'].forEach(k => OF[k].push(ay(OF[k][0]))); OF.topR = ay(OF.top); EGRI = { bas: tabloYap(YURU.bas), sal: tabloYap(YURU.sal), basK: tabloYap(KOSU.bas), salK: tabloYap(KOSU.sal) }; }
     const s = {
       h, km: h.userData.kemik, ilk: true, v: new V3(), iv: new V3(), op: new V3(), oyon: 0, dyon: 0, faz: 0, geri: false, pelYaw: 0, har: 0, hop: 0,
-      ayak: [0, 1].map(() => ({ x: 0, z: 0, yaw: 0, hal: 'bas', x0: 0, z0: 0, yaw0: 0, t0: 0, tz: 0, ay: 0, egim: 0, y0: 0 })),
+      al: 0, on: 0, kolK: 0, ka: [0, 0], yol: 0, yan: 1, itx: 0, itz: 0, ayr: { x: 0, z: 0 }, ayrD: 0, ayak: [0, 1].map(() => ({ x: 0, z: 0, bx: 0, bz: 0, rx: 0, rz: 0, uz: 0, yaw: 0, hal: 'bas', x0: 0, z0: 0, yaw0: 0, t0: 0, tz: 0, s: null, e: [0, 0, 0, 0, 0], par: 0 })),
       R: RAHAT.R.slice(), L: RAHAT.L.slice(), g: { gy: 0, gp: 0, gr: 0, ky: 0, cm: 0, ot: 0 }, yay: { p: 0, r: 0, y: 0, vp: 0, vr: 0, vy: 0, bp: 0, vbp: 0, d: 0, vd: 0 }, egimP: 0, egimR: 0,
       vurus: null, sira: 0, blk: 0, savas: 1, kutla: 0, zaman: Math.random() * 20, solDon: 0, sagDon: 0, bakYaw: 0, bakT: 0, bakH: 0, kirp: 0, kirpT: 2, aile: AILE.yumruk, kalkan: false, ayk: { yuk: 0, topuk: 0 }, tarz: {}, rag: null, canli: [], kalcaY: 0.93, puls: 0, goster: 1,
     };
@@ -120,6 +137,13 @@ const Hareket = (() => {
     eksenX(kU.quaternion, tv[6].copy(H).sub(D), ax); kB.position.copy(D); eksenX(kB.quaternion, tv[6].copy(D).sub(A), ax); kA.position.copy(A); kA.quaternion.copy(ayakQ); kP.position.copy(sag ? OF.topR : OF.top).applyQuaternion(ayakQ).add(A); kP.quaternion.copy(ayakQ).multiply(tq[5].setFromAxisAngle(X, -parmak));
   }
 
+  // iki doğru parçası (ab, cd) arasındaki en kısa uzaklık; o = cd'den ab'ye giden en kısa çizgi
+  function parcaAra(a, b, c, d, o) {
+    const ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z, vx = d.x - c.x, vy = d.y - c.y, vz = d.z - c.z, wx = a.x - c.x, wy = a.y - c.y, wz = a.z - c.z, A = ux * ux + uy * uy + uz * uz, B = ux * vx + uy * vy + uz * vz, C = vx * vx + vy * vy + vz * vz, D = ux * wx + uy * wy + uz * wz, E = vx * wx + vy * wy + vz * wz, den = A * C - B * B;
+    let p = den > 1e-9 ? kis((B * E - C * D) / den, 0, 1) : 0, q = (B * p + E) / C; if (q < 0) { q = 0; p = kis(-D / A, 0, 1); } else if (q > 1) { q = 1; p = kis((B - D) / A, 0, 1); }
+    return o.set(wx + ux * p - vx * q, wy + uy * p - vy * q, wz + uz * p - vz * q).length();
+  }
+
   // ================= Zaman çizgisi (Catmull-Rom) =================
   const KAN = ['gy', 'gp', 'gr', 'ky', 'cm', 'ot'];
   function cizgiYap(v, dur, s, hizK) { return v.map(([t, d]) => [t < 0.16 ? t : 0.16 + (t - 0.16) * hizK, d]); }
@@ -132,54 +156,95 @@ const Hareket = (() => {
     if (a.olu) { if (!s.rag) s.rag = ragKur(s, h, s.devirBek || { x: -Math.sin(h.rotation.y) * 2.2, z: -Math.cos(h.rotation.y) * 2.2, y: 0.5 }); s.devirBek = null; ragAdim(s, h, dt); s.canli.forEach(f => f(h, dt, s)); return; }
     if (s.rag) { s.rag = null; s.ilk = true; }
     const px = h.position.x, pz = h.position.z, th = h.rotation.y, ct = Math.cos(th), st = Math.sin(th);
-    if (s.ilk || Math.hypot(px - s.op.x, pz - s.op.z) > 2.5) { s.ilk = false; s.op.copy(h.position); s.oyon = th; s.v.set(0, 0, 0); s.iv.set(0, 0, 0); s.dyon = 0; s.ayak.forEach((f, k) => { const g = k ? -1 : 1; f.x = px + ct * 0.11 * g; f.z = pz - st * 0.11 * g; f.yaw = th + g * 0.12; f.hal = 'bas'; }); }
+    if (s.ilk || Math.hypot(px - s.op.x, pz - s.op.z) > 2.5) { s.ilk = false; s.op.copy(h.position); s.oyon = th; s.v.set(0, 0, 0); s.iv.set(0, 0, 0); s.dyon = 0; s.ayak.forEach((f, k) => { const g = k ? -1 : 1; f.x = px + ct * 0.11 * g; f.z = pz - st * 0.11 * g; f.yaw = th + g * 0.12; f.hal = 'bas'; f.s = null; f.e.fill(0); }); }
     // gerçek hız ve ivme
     const ivx = (px - s.op.x) / dt, ivz = (pz - s.op.z) / dt, kv = 1 - Math.exp(-dt * 16), ovx = s.v.x, ovz = s.v.z; s.v.x += (ivx - s.v.x) * kv; s.v.z += (ivz - s.v.z) * kv; const ka = 1 - Math.exp(-dt * 9); s.iv.x += ((s.v.x - ovx) / dt - s.iv.x) * ka; s.iv.z += ((s.v.z - ovz) / dt - s.iv.z) * ka; s.op.copy(h.position); s.dyon += (sar(th - s.oyon) / dt - s.dyon) * ka; s.oyon = th;
     const hz = Math.hypot(s.v.x, s.v.z), savasH = a.rahat ? 0 : 1; s.savas += (savasH - s.savas) * Math.min(1, dt * 5); s.blk += ((a.blk ? 1 : 0) - s.blk) * Math.min(1, dt * 16); s.kutla += ((a.kutla ? 1 : 0) - s.kutla) * Math.min(1, dt * 7);
-    const har = s.har += (yum(0.25, 1.0, hz) - s.har) * Math.min(1, dt * 14), kos = yum(1.5, 3.4, hz), tr = s.tarz;
-    let al = sar(Math.atan2(s.v.x, s.v.z) - th); if (hz > 0.35) { if (!s.geri && Math.abs(al) > 2.05) s.geri = true; else if (s.geri && Math.abs(al) < 1.70) s.geri = false; } const yn = s.geri ? sar(al + PI) : al;
-    s.pelYaw += (kis(yn, -1.2, 1.2) * 0.78 * har - s.pelYaw) * (1 - Math.exp(-dt * 9)); const pw = th + s.pelYaw + s.g.ky * (1 - har * 0.7);
+    const A = s.aile, har = s.har += (yum(0.25, 1.0, hz) - s.har) * Math.min(1, dt * 14), kos = yum(1.7, 3.3, hz), tr = s.tarz, sek = tr.kuyruk ? 1 : 0;
+    // on: göğüs karşıya dönük kalsın mı? (vuruş, kalkan, nişan)
+    { const h1 = s.vurus || s.blk > 0.3 ? 1 : A.nisan ? 0.5 : 0; s.on += (h1 - s.on) * Math.min(1, dt * (h1 > s.on ? 14 : 3.5)); }
+    // koşu yönü: öne ve yana koşarken kalça o yöne döner; geriye giderken geri geri koşar
+    let cevir = false; if (hz > 0.35) { s.al = sar(Math.atan2(s.v.x, s.v.z) - th); if (!s.geri && Math.abs(s.al) > 2.10) s.geri = cevir = true; else if (s.geri && Math.abs(s.al) < 1.80) { s.geri = false; cevir = true; } }
+    const al = s.al, sy = kar(1.15, 0.80, s.on), yn = s.geri ? kis(sar(al + PI), -0.8, 0.8) : kis(al, -sy, sy); s.pelYaw += (yn * har * (sek ? 0.6 : 1) - s.pelYaw) * (1 - Math.exp(-dt * (hz > 0.32 ? 13 : 7))); const pw = th + s.pelYaw + s.g.ky * (1 - har);
     // ----- adımlar -----
-    const yan = s.geri || Math.abs(al) > 1 ? 0.74 : 1, boy = Math.max(0.55, (hz < 2 ? 0.82 + 0.55 * hz : 0.78 + 0.53 * hz) * yan * (tr.boy || 1)), D = kar(0.62, 0.315, kos) * (tr.basma || 1), fr = hz / boy, ux = hz > 0.05 ? s.v.x / hz : st, uz = hz > 0.05 ? s.v.z / hz : ct;
-    const yuruyor = hz > 0.32; if (yuruyor && !s.yuruyor) { const g0 = s.ayak[0], g1 = s.ayak[1], ge = f => (f.x - px) * ux + (f.z - pz) * uz; s.faz = ge(g0) < ge(g1) ? D : frac(D + 0.5); s.ayak.forEach(f => { f.t0 = 0; }); } s.yuruyor = yuruyor;
-    if (yuruyor) s.faz = frac(s.faz + fr * dt);
-    const ay = OF.ayakY, yuk = s.ayk.yuk, tp = s.ayk.topuk, lat = kar(0.105, 0.058, kos) * (tr.genis || 1), sek = tr.kuyruk ? 1 : 0, cY = h.position.y;
-    const ayakYer = [], bek = kar(0.10, 0.19, 1);
-    for (let k = 0; k < 2; k++) {
-      const f = s.ayak[k], g = k ? -1 : 1, p = frac(s.faz + (sek ? 0 : k * 0.5)); let egim = 0, x = f.x, z = f.z, kal = 0, yaw = f.yaw, par = 0;
+    // adım açıklığı hızla büyür; tempo, basan ayak yerde kaymayacak şekilde bulunur
+    const gn = kar(kis(0.35 + 0.5 * hz, 0.35, 1.25), kis(1.15 + (hz - 4.2) * 0.07, 0.9, 1.34), kos) * (s.geri ? 0.82 : 1) * (tr.boy || 1), dk = (sek ? 0.42 : s.geri ? 0.78 : 1) * (tr.kaldir ? Math.min(1.15, 0.45 + 0.55 * tr.kaldir) : 1), pk = tr.kay ? 0.20 : (s.geri ? 0.55 : sek ? 0.6 : 1) * (tr.kaldir > 1.3 ? 0.62 : 1);       // kayak düz durur; paletin ucu yere saplanmaz
+    const D = kis(kar(0.62, kis(0.335 - (hz - 4.2) * 0.022, 0.23, 0.37), kos) * (tr.basma || 1) * (s.geri ? 1.12 : 1), 0.2, 0.8), L1 = ISK.L.uyluk, L2 = ISK.L.baldir, ay = OF.ayakY, on2 = OF.top.z, TK = 0.065;
+    const poz = (ne, x) => { egri(ne, kos, s.geri ? 1 - x : x, ACI); const u1 = ACI[0] * gn, d1 = ACI[1] * dk; return { x: L1 * Math.sin(u1) + L2 * Math.sin(u1 - d1), y: L1 * Math.cos(u1) + L2 * Math.cos(u1 - d1), e: -ACI[2] * pk }; };
+    // ayak ucuna kalkınca / topuğa basınca bileğin yeri: [ileri kayma, yerden yükseklik]
+    const kay = e => (e > 0 ? on2 * (1 - Math.cos(e)) + ay * Math.sin(e) : TK * (Math.cos(e) - 1) + ay * Math.sin(e)), bilY = e => (e > 0 ? on2 * Math.sin(e) + ay * Math.cos(e) : ay * Math.cos(e) - TK * Math.sin(e));
+    const kyk = tr.kay ? 0.55 : 0, b0 = poz('bas', 0), b1 = poz('bas', 1), XB = b0.x - kay(b0.e), XS = b1.x - kay(b1.e), fr = kis(hz * (1 - kyk) * D / Math.max(0.12, Math.abs(XB - XS)), 0.3, 2.5);       // paten ve kayakta basan ayak da kayar
+    const gy = s.geri ? -1 : 1, ux = hz > 0.05 ? s.v.x / hz : st, uz = hz > 0.05 ? s.v.z / hz : ct, hx = px + (s.ka[0] * ct + s.ka[1] * st) * har, hz2 = pz + (-s.ka[0] * st + s.ka[1] * ct) * har;
+    const yuk = s.ayk.yuk, tp = s.ayk.topuk, lat = kar(0.090, 0.070, kos) * (tr.genis || 1) * (sek ? 0.2 : 1), kalY = s.kalcaY - 0.025, sonum = Math.exp(-dt * 12), bek = 0.19;
+    // adım ekseni hız yönünü izler. Kalkışta ve ani dönüşte bacaklar, o anki duruşa en çok benzeyen adımdan devam eder
+    const yuruyor = hz > 0.32, degisti = yuruyor !== !!s.yuruyor, mH = Math.atan2(ux * gy, uz * gy), fark = sar(mH - s.yol), esle = yuruyor && (degisti || cevir || Math.abs(fark) > 1.3); s.yuruyor = yuruyor;
+    s.yol = esle || !yuruyor ? mH : s.yol + fark * (1 - Math.exp(-dt * 18)); const mF = s.yol, Fx = Math.sin(mF), Fz = Math.cos(mF), faz2 = (fz, k) => frac(fz + (sek ? 0 : k * 0.5)), boyu = f => (f.x - hx) * Fx + (f.z - hz2) * Fz;
+    if (esle) {
+      const yr = s.ayak.map(f => { const q = f.s || [f.x, ay, f.z]; return [(q[0] - hx) * Fx + (q[2] - hz2) * Fz, q[1]]; }); let en = 1e9;
+      for (let i = 0; i < 40; i++) { let m = 0; for (let k = 0; k < 2; k++) { const p = faz2(i / 40, k), v = p < D ? poz('bas', p / D) : poz('sal', (p - D) / (1 - D)); m += (v.x - yr[k][0]) ** 2 + 1.6 * ((p < D ? bilY(v.e) : kalY - v.y) - yr[k][1]) ** 2; } if (m < en) { en = m; s.faz = i / 40; } }
+    } else if (yuruyor) {
+      // basan ayak gövdenin ne kadar gerisinde kaldıysa adım o kadar ilerlemiştir
+      let duz = 0, n = 0; const df = fr * dt; for (let k = 0; k < 2; k++) { const f = s.ayak[k], p = faz2(s.faz, k); if (f.hal === 'bas' && p < D) { duz += D * (XB - boyu(f)) / (XB - XS) - p - df; n++; } } s.faz = frac(s.faz + df + (n ? kis(duz / n * 0.5, -0.5 * df, 1.4 * df) : 0));
+    }
+    const SA = s.ayak.map((f, k) => {
+      const g = k ? -1 : 1, p = faz2(s.faz, k), q = f.s, e = f.e; let egim = 0, par = 0, X1, Y1, Z1, yaw, gecis = degisti || esle;
+      if (gecis && q) { f.x = f.bx; f.z = f.bz; f.yaw = q[4]; }
       if (yuruyor) {
-        const lx = Math.cos(pw) * lat * g * (sek ? 0.2 : 1), lz = -Math.sin(pw) * lat * g * (sek ? 0.2 : 1), Tsw = (1 - D) / fr, on = boy * D * 0.42;
-        if (p < D) {
-          if (f.hal === 'sal') { f.hal = 'bas'; f.x = px + ux * on * (1 - p / D * 0) + lx; f.z = pz + uz * on + lz; f.yaw = pw + g * 0.09; haber.adim?.(h, f.x, f.z, 0.35 + hz * 0.18, f.yaw, k); }
-          const q = p / D, q2 = s.geri ? 1 - q : q; egim = yum(kar(0.55, 0.42, kos), 1, q2) * kar(0.55, 0.92, kos) - (1 - yum(0, 0.2, q2)) * kar(0.24, 0.05, kos); x = f.x; z = f.z; yaw = f.yaw; par = Math.max(0, egim); f.egim = egim;
-        } else {
-          let t = (p - D) / (1 - D); if (f.hal === 'bas') { f.hal = 'sal'; f.x0 = f.x; f.z0 = f.z; f.yaw0 = f.yaw; f.t0 = t; f.egim0 = f.egim || 0; } if (f.t0 > 0.02) t = kis((t - f.t0) / (1 - f.t0), 0, 1);
-          const kln = (1 - t) * Tsw * (1 - f.t0), hx = px + s.v.x * kln + ux * on + lx, hz2 = pz + s.v.z * kln + uz * on + lz, e = t * t * (3 - 2 * t); x = kar(f.x0, hx, e); z = kar(f.z0, hz2, e); yaw = f.yaw0 + sar(pw + g * 0.09 - f.yaw0) * e;
-          kal = (kar(0.055 + 0.03 * hz, 0.10 + 0.068 * hz, kos)) * Math.sin(PI * Math.pow(t, 0.82)) * (s.geri ? 0.6 : 1) * (tr.kaldir || 1); egim = s.geri ? kar(f.egim0, 0.35, t) : t < 0.35 ? kar(f.egim0, kar(0.45, 1.05, kos), t / 0.35) : kar(kar(0.45, 1.05, kos), kar(-0.24, -0.05, kos), yum(0.35, 1, t)); f.x = x; f.z = z; f.yaw = yaw; par = Math.max(0, f.egim0 * (1 - t * 3)) * 0.8;
-        }
         f.tz = 0;
+        if (p < D) {
+          if (f.hal !== 'bas') { // ayak yere bastı: olduğu yere çakılır, gövde üstünden geçer
+            f.hal = 'bas'; if (q) { f.x = f.bx; f.z = f.bz; f.yaw = q[4]; } e[0] = e[2] = e[4] = 0; haber.adim?.(h, f.x, f.z, 0.35 + hz * 0.18, f.yaw, k); }
+          if (kyk) { f.x += s.v.x * kyk * dt; f.z += s.v.z * kyk * dt; }
+          { const il = boyu(f), lo = Math.min(XB, XS) - 0.24, hi = Math.max(XB, XS) + 0.24, di = il < lo ? il - lo : il > hi ? il - hi : 0; if (di) { const m = Math.min(1, dt * 12) * di; f.x -= Fx * m; f.z -= Fz * m; } }       // çok uzakta kalan ayak sürüklenir
+          const v = poz('bas', p / D); egim = v.e; par = Math.max(0, egim) * (tr.kaldir > 1.3 ? 1.05 : 0.92); yaw = f.yaw; f.yaw0 = f.yaw;
+        } else {
+          if (f.hal === 'bas' || gecis) { f.hal = 'sal'; f.yaw0 = f.yaw; f.t0 = (p - D) / (1 - D); gecis = true; }
+          const t = (p - D) / (1 - D), v = poz('sal', t), yl = (lat + 0.018 * Math.sin(PI * t)) * g, yT = pw + kis(sar(mF - pw), -0.7, 0.7) * 0.6 + g * (sek ? 0 : kar(0.12, 0.05, kos)); egim = v.e; X1 = hx + Fx * v.x + Fz * yl; Z1 = hz2 + Fz * v.x - Fx * yl; Y1 = kalY - v.y + (tr.kaldir > 1 ? (tr.kaldir - 1) * 0.10 * Math.sin(PI * t) : 0);
+          yaw = f.yaw = f.yaw0 + sar(yT - f.yaw0) * yum(f.t0, Math.min(1, f.t0 + 0.70), t); par = f.par * Math.max(0, 1 - t * 4);
+        }
       } else {
         // duruyor: ayaklar duruş yerine küçük adımlarla döner
-        const sv = s.savas * (1 - s.kutla), dx = sek ? 0.012 * g : kar(0.105, k ? 0.145 : 0.120, sv) * g, dz = sek ? 0 : (k ? -bek : bek * 0.9) * sv * (s.g.ky < -0.05 ? 1 : 0.5), ty = th + (k ? kar(-0.14, -0.62, sv) : kar(0.14, 0.10, sv)) * (sek ? 0 : 1), hx = px + ct * dx + st * dz, hz2 = pz - st * dx + ct * dz;
-        if (f.hal === 'sal') { if (!f.tz) { f.x0 = f.x; f.z0 = f.z; f.yaw0 = f.yaw; f.egim0 = 0.2; f.lk = 0.05 + Math.min(0.09, Math.hypot(hx - f.x, hz2 - f.z) * 0.2); } f.tz = Math.min(1, f.tz + dt / 0.24); const t = f.tz, e = t * t * (3 - 2 * t); x = f.x = kar(f.x0, hx, e); z = f.z = kar(f.z0, hz2, e); yaw = f.yaw = f.yaw0 + sar(ty - f.yaw0) * e; kal = f.lk * Math.sin(PI * t); egim = 0.30 * Math.sin(PI * Math.min(1, t * 1.4)) * (1 - t); if (t >= 1) { f.hal = 'bas'; f.tz = 0; haber.adim?.(h, f.x, f.z, 0.22, f.yaw, k); } }
-        else { const h2 = Math.hypot(hx - f.x, hz2 - f.z) + Math.abs(sar(ty - f.yaw)) * 0.16, di = s.ayak[1 - k]; if (h2 > 0.085 && (di.hal === 'bas' || sek)) { f.hal = 'sal'; f.tz = 0; } egim = 0; }
+        const sv = s.savas * (1 - s.kutla), dx = sek ? 0.012 * g : kar(0.105, k ? 0.145 : 0.120, sv) * g, dz = sek ? 0 : (k ? -bek : bek * 0.9) * sv * (s.g.ky < -0.05 ? 1 : 0.5), ty = th + (k ? kar(-0.14, -0.62, sv) : kar(0.14, 0.10, sv)) * (sek ? 0 : 1), dhx = px + ct * dx + st * dz, dhz = pz - st * dx + ct * dz; f.kal = 0;
+        if (f.hal === 'sal') { if (!f.tz) { f.x0 = f.x; f.z0 = f.z; f.yaw0 = f.yaw; f.lk = 0.05 + Math.min(0.09, Math.hypot(dhx - f.x, dhz - f.z) * 0.2); } f.tz = Math.min(1, f.tz + dt / 0.21); const t = f.tz, u1 = t * t * (3 - 2 * t); f.x = kar(f.x0, dhx, u1); f.z = kar(f.z0, dhz, u1); f.yaw = f.yaw0 + sar(ty - f.yaw0) * u1; f.kal = f.lk * Math.sin(PI * t); egim = 0.30 * Math.sin(PI * Math.min(1, t * 1.4)) * (1 - t); if (t >= 1) { f.hal = 'bas'; f.tz = 0; haber.adim?.(h, f.x, f.z, 0.22, f.yaw, k); } }
+        else { const h2 = f.uz = Math.hypot(dhx - f.x, dhz - f.z) + Math.abs(sar(ty - f.yaw)) * 0.16, di = s.ayak[1 - k]; if (h2 > 0.085 && (sek || di.hal === 'bas' && (h2 >= di.uz || di.uz < 0.085))) { f.hal = 'sal'; f.tz = 0; } egim = 0; }
+        yaw = f.yaw;
       }
-      // kutlamada zıplama
-      const ziplaY = s.hop; const tE = egim + tp * (egim > 0 ? Math.max(0, 1 - egim * 0.4) : 1); const wq = ypr(tq[7 + k], yaw - th, 0, 0), top = tv[12 + k].copy(k ? OF.topR : OF.top); const ayk = new V3(x - px, 0, z - pz); { const cx = ayk.x * ct - ayk.z * st, cz = ayk.x * st + ayk.z * ct; ayk.set(cx, 0, cz); }
-      const egQ = tq[9].setFromAxisAngle(X, tE); if (tE > 0) { const b = tv[14].copy(top); const r = tv[15].copy(top).applyQuaternion(egQ); b.sub(r).applyQuaternion(wq); ayk.add(b); } else if (tE < 0) { const b = tv[14].set(0, -ay, -0.065); const r = tv[15].copy(b).applyQuaternion(egQ); b.sub(r).applyQuaternion(wq); ayk.add(b); }
-      ayk.y += ay + yuk + kal + ziplaY; ayakYer.push({ p: ayk, q: new Q4().copy(wq).multiply(egQ), par: par + tp * (egim > -0.05 ? 1 : 0.6), bas: f.hal === 'bas', yaw: yaw - th });
+      // bileğin yeri: basan ayak burnunun ya da topuğunun üstünde döner; havadaki ayağı bacağın açıları taşır
+      const tE = egim + tp * (egim > 0 ? Math.max(0, 1 - egim * 0.4) : 1), yer = bilY(tE);
+      if (X1 === undefined) { const k2 = kay(tE); X1 = f.x + Math.sin(yaw) * k2; Z1 = f.z + Math.cos(yaw) * k2; Y1 = yer + (f.kal || 0); f.kal = 0; } else Y1 = Math.max(Y1, yer + 0.010);
+      // durum değişince (kalkış, dönüş, duruş) ayak sıçramaz: aradaki fark hızla erir
+      if (!q) { e.fill(0); f.s = [0, 0, 0, 0, 0]; } else if (gecis) { e[0] = q[0] - X1; e[1] = q[1] - Y1; e[2] = q[2] - Z1; e[3] = q[3] - tE; e[4] = sar(q[4] - yaw); }
+      for (let i = 0; i < 5; i++) e[i] *= sonum; if (q) { const a1 = X1 + e[0] - px - f.rx, b1 = Z1 + e[2] - pz - f.rz, m = Math.hypot(a1, b1), en = (8.5 + hz * 0.6) * dt; if (m > en) { const o = en / m - 1; e[0] += a1 * o; e[2] += b1 * o; } }      // ayak insanın savurabileceğinden hızlı gitmez
+      f.par = par; const S0 = f.s; S0[0] = X1 + e[0]; S0[1] = Y1 + e[1]; S0[2] = Z1 + e[2]; S0[3] = tE + e[3]; S0[4] = yaw + e[4]; return { par: par + tp * (egim > -0.05 ? 1 : 0.6) };
+    });
+    // havadaki ayak, basan bacağın yanından geçer; içinden değil
+    if (!sek) {
+      const [f0, f1] = s.ayak, h0 = f0.hal !== 'bas' ? 1 : 0, h1 = f1.hal !== 'bas' ? 1 : 0, dx = f0.s[0] - f1.s[0], dz = f0.s[2] - f1.s[2]; let hx1 = 0, hz1 = 0;
+      if (h0 + h1) {
+        if (yuruyor) { const ara = Math.abs(dx * Fx + dz * Fz), yn2 = dx * Fz - dz * Fx, w = 1 - yum(0.16, 0.34, ara); if (w <= 0 || esle || degisti) s.yan = yn2 < 0 ? -1 : 1; const m = w * kis(0.135 - yn2 * s.yan, 0, 0.17) * s.yan; hx1 = Fz * m; hz1 = -Fx * m; }
+        else { const m = Math.hypot(dx, dz), it = 0.18 - m; if (it > 0) { const n = m > 0.02 ? 1 / m : 0; hx1 = (n ? dx * n : ct) * it; hz1 = (n ? dz * n : -st) * it; } }
+      }
+      const ki = 1 - Math.exp(-dt * 32); s.itx += (hx1 - s.itx) * ki; s.itz += (hz1 - s.itz) * ki; if (h0 + h1 && Math.abs(s.itx) + Math.abs(s.itz) > 1e-4) s.ayak.forEach((f, k) => { const m = (k ? -h1 : h0) / (h0 + h1); f.s[0] += s.itx * m; f.s[2] += s.itz * m; });
     }
+    const ayakYer = s.ayak.map((f, k) => { const S0 = f.s, k2 = kay(S0[3]), rx = f.rx = S0[0] - px, rz = f.rz = S0[2] - pz; f.bx = S0[0] - Math.sin(S0[4]) * k2; f.bz = S0[2] - Math.cos(S0[4]) * k2; return { p: new V3(rx * ct - rz * st, S0[1] + yuk + s.hop, rx * st + rz * ct), q: new Q4().copy(ypr(tq[7 + k], S0[4] - th, 0, 0)).multiply(tq[9].setFromAxisAngle(X, S0[3])), par: SA[k].par, bas: f.hal === 'bas', yaw: S0[4] - th }; });
+    const fazO = s.geri ? frac(D - s.faz) : s.faz;       // geri giderken adım tersine oynar
     // ----- vuruş / duruş -----
-    const A = s.aile, dur = A.dur, rahat = 1 - s.savas, nefes = Math.sin(s.zaman * 1.9), hed = { R: null, L: null, g: {} };
+    const dur = A.dur, rahat = 1 - s.savas, nefes = Math.sin(s.zaman * 1.9), hed = { R: null, L: null, g: {} };
     const solT = s.kalkan ? KALKAN : A.iki ? null : dur.L || SOL_BOS; const yarR = s.silahB || s.savas > 0.5 ? dur.R : RAHAT.R;
     const harmanla = (a1, b1, t) => a1.map((v, i) => v + (b1[i] - v) * t);
     let gR = harmanla(rahat > 0.02 ? (s.silahB ? harmanla(dur.R, RAHAT.R, 0.62) : RAHAT.R) : dur.R, dur.R, s.savas), gL = solT ? harmanla(s.kalkan ? harmanla(KALKAN, RAHAT.L, 0.6) : RAHAT.L, solT, s.savas) : null; const gG = {}; KAN.forEach(c => { gG[c] = kar(RAHAT[c], dur[c], s.savas); });
     if (s.kalkan && s.savas > 0.5) { gG.gy = Math.min(gG.gy, -0.40); }
     if (s.blk > 0.01) { if (s.kalkan) gL = harmanla(gL, KALKAN_BLOK, s.blk); else if (gL) gL = harmanla(gL, s.kolKalkan ? P([-0.080, -0.060, 0.330], [0, 0.97, 0.20], [-1, 0, 0.12]) : P([0.120, 0.010, 0.330], [-0.75, 0.60, 0.1], [0, 0.4, 0.9]), s.blk); gR = harmanla(gR, s.silahB && !A.nisan ? P([-0.150, -0.080, 0.330], [0.55, 0.80, 0.15], [0.1, -0.2, 1]) : gR, s.blk * 0.75); gG.gy = kar(gG.gy, s.kalkan ? -0.55 : -0.2, s.blk); gG.gp = kar(gG.gp, 0.20, s.blk); gG.cm = kar(gG.cm, 0.13, s.blk); }
-    // koşarken eller salınır
-    const sal = Math.cos(s.faz * 2 * PI) * har, sal2 = Math.cos(s.faz * 4 * PI) * har;
-    if (har > 0.01) { const am = kar(0.05, 0.10, kos) * (A.nisan ? 0.3 : 1), sb = s.silahB ? 1 : 1.15; gR = gR.slice(); gR[2] -= -sal * am * sb; gR[1] += sal2 * 0.018 - 0.03 * kos * (A.nisan ? 0 : 1); if (gL) { gL = gL.slice(); gL[2] -= sal * am * (s.kalkan ? 0.45 : 1.15); gL[1] += sal2 * 0.018 - (s.kalkan ? 0 : 0.02) * kos; }
-      if (!s.silahB && s.savas < 0.5 || (rahat > 0.5)) { const ac = sal * kar(0.35, 0.85, kos), dr = kar(0.12, 1.0, kos), f = g => P([g * kar(0.27, 0.225, kos), kar(-0.60, -0.36, kos) + Math.abs(ac) * 0.06, 0.05 - ac * g * -1 * 0.34], [-g * 0.2, 0.2 + dr * 0.6, 1], [0, -1 + dr * 0.8, 0.2 + dr]); gR = harmanla(gR, f(-1), har); if (gL) gL = harmanla(gL, f(1), har); } }
+    // koşarken kollar bacaklara ters sallanır; silah ve kalkan taşınır
+    const cR = Math.cos(2 * PI * (fazO - 0.84)), sal2 = Math.cos(fazO * 4 * PI) * har; { const w1 = kos * (1 - s.on) * (sek ? 0.5 : 1); s.kolK += (w1 - s.kolK) * Math.min(1, dt * (w1 > s.kolK ? 7 : 18)); }
+    const kw = s.kolK, ct2 = Math.cos(s.pelYaw * 0.5 * kw), st2 = Math.sin(s.pelYaw * 0.5 * kw), don = v => { const r = v.slice(); for (const o of [0, 3, 6]) { const a1 = v[o], c1 = v[o + 2]; r[o] = a1 * ct2 + c1 * st2; r[o + 2] = -a1 * st2 + c1 * ct2; } return r; }, tasi = (v, c, g) => { const r = v.slice(); r[1] += c * 0.045 * g; r[2] += c * 0.120 * g; r[5] += (0 - c) * 0.16 * g; return r; };
+    if (har > 0.01) {
+      const am = (A.nisan ? 0.02 : 0.045) * har * (1 - kw); gR = gR.slice(); gR[2] += cR * am; gR[1] += sal2 * 0.012; if (gL) { gL = gL.slice(); gL[2] -= cR * am * (s.kalkan ? 0.5 : 1); gL[1] += sal2 * 0.012; }
+      if (rahat > 0.5) { const f = (g, c) => P([g * 0.27, -0.60 + Math.abs(c) * 0.03, 0.03 + c * 0.24], [-g * 0.2, 0.25, 1], [0, -1, 0.25 + c * 0.5]), u1 = har * (1 - kos); gR = harmanla(gR, f(-1, cR), u1); if (gL) gL = harmanla(gL, f(1, -cR), u1); }
+      if (kw > 0.01) {
+        const gc = Math.min(1, 0.72 + hz * 0.05); gR = harmanla(gR, don(!s.silahB ? POMPA[1](cR * gc) : A === AILE.mizrak ? tasi(TASI_DURT, cR, 0.5) : A.iki ? tasi(TASI_IKI, cR, 0.35) : tasi(TASI_R, cR, 1)), kw * (A.nisan && s.silahB ? 0.5 : 0.94));
+        if (gL) gL = harmanla(gL, don(s.kalkan ? tasi(TASI_KALKAN, -cR, 0.4) : POMPA[0](-cR * gc)), kw * (A.nisan && s.silahB ? 0.5 : 0.94)); }
+    }
     gR = gR.slice(); gR[1] += nefes * 0.0045; if (gL) { gL = gL.slice(); gL[1] += nefes * 0.0045; }
     if (s.kolAc) { const c = s.kolAc; gR[0] -= 0.115 * c; gR[1] += 0.05 * c * (1 - s.savas); gR[2] += 0.05 * c * s.savas; if (gL) { gL[0] += 0.115 * c; gL[1] += 0.05 * c * (1 - s.savas); gL[2] += 0.05 * c * s.savas; } }        // fıçı, kutu, simit: kollar açık durur
     // kutlama
@@ -192,33 +257,47 @@ const Hareket = (() => {
     } else { const k = 1 - Math.exp(-dt * (s.blk > 0.2 ? 20 : 11)); s.R = harmanla(s.R, gR, k); if (gL) s.L = harmanla(s.L, gL, k); KAN.forEach(c => { s.g[c] += (gG[c] - s.g[c]) * k; }); }
     // ----- yaylar: darbe tepkisi, hızlanınca eğilme -----
     const y = s.yay; for (const [d, v, sr, so] of [['p', 'vp', 150, 15], ['r', 'vr', 150, 15], ['y', 'vy', 130, 14], ['bp', 'vbp', 210, 13], ['d', 'vd', 120, 13]]) { y[v] += (-y[d] * sr - y[v] * so) * dt; y[d] += y[v] * dt; }
-    const fa = s.iv.x * st + s.iv.z * ct, la = s.iv.x * ct - s.iv.z * st, fv = s.v.x * st + s.v.z * ct, lv = s.v.x * ct - s.v.z * st, ke = 1 - Math.exp(-dt * 8); s.egimP += (kis(fa * 0.016 + fv * 0.024, -0.22, 0.34) - s.egimP) * ke; s.egimR += (kis(la * 0.016 + lv * 0.010, -0.24, 0.24) - s.egimR) * ke;
+    const fa = s.iv.x * st + s.iv.z * ct, la = s.iv.x * ct - s.iv.z * st, fv = s.v.x * st + s.v.z * ct, lv = s.v.x * ct - s.v.z * st, ke = 1 - Math.exp(-dt * 8); s.egimP += (kis(fa * 0.016 + fv * (fv > 0 ? 0.034 : 0.004), -0.20, 0.36) - s.egimP) * ke; s.egimR += (kis(la * 0.016 + lv * 0.020, -0.26, 0.26) - s.egimR) * ke;
     // ----- kalça -----
-    const G = s.g, km = s.km, bob = har * kar(0.016 * Math.cos(2 * PI * (2 * s.faz - D)), -0.034 * Math.cos(2 * PI * (2 * s.faz - D)) * (tr.zip || 1), kos), kalP = km[K.kalca].position, kalQ = km[K.kalca].quaternion;
-    let ky = OF.kalcaY + yuk + (tp ? Math.sin(tp) * 0.10 : 0) - 0.012 - G.cm * (1 - har * 0.35) - har * kar(0.018, 0.040, kos) + bob + nefes * 0.0015 + s.hop - Math.abs(y.p) * 0.05;
-    const kax = har * (1 - kos) * 0.018 * Math.cos(2 * PI * s.faz) * 0 + y.r * 0.10, kaz = G.ot * (1 - har * 0.6) - s.egimP * 0.05 - G.cm * 0.12 - y.p * -0.10; const ayO = (ayakYer[0].p.x + ayakYer[1].p.x) / 2, ayOz = (ayakYer[0].p.z + ayakYer[1].p.z) / 2, tk = 1 - har;
+    const G = s.g, km = s.km, co = Math.cos(2 * PI * (2 * fazO - D)), bob = har * kar(0.016, -0.027 * (tr.zip || 1), kos) * co, kalP = km[K.kalca].position, kalQ = km[K.kalca].quaternion;       // yürürken basan bacağın üstünde yükselir, koşarken basınca çöker
+    let ky = OF.kalcaY + yuk + (tp ? Math.sin(tp) * 0.10 : 0) - 0.012 - G.cm * (1 - har * 0.55) - har * kar(0.020, 0.052, kos) + bob + nefes * 0.0015 + s.hop - Math.abs(y.p) * 0.05;
+    const sal = Math.sin(2 * PI * (fazO + 0.5 * (0.5 - D))) * har * kar(0.022, 0.012, kos) * (sek ? 0 : 1), kax = Math.cos(s.pelYaw) * sal + y.r * 0.10,       // ağırlık basan ayağın üstüne geçer
+      kaz = -Math.sin(s.pelYaw) * sal + G.ot * (1 - har * 0.6) - s.egimP * 0.05 - G.cm * 0.12 * (1 - har) - y.p * -0.10; const ayO = (ayakYer[0].p.x + ayakYer[1].p.x) / 2, ayOz = (ayakYer[0].p.z + ayakYer[1].p.z) / 2, tk = 1 - har;
     let kx = kax + ayO * 0.55 * tk, kz = kaz + ayOz * 0.55 * tk;
     // basan bacak yetişsin diye kalça iner
     const enL = (ISK.L.uyluk + ISK.L.baldir) * 0.990; for (let k = 0; k < 2; k++) { const f = ayakYer[k]; if (!f.bas && !(!yuruyor)) continue; const hxo = kx + (k ? -1 : 1) * OF.uyluk[0].x, dh = Math.hypot(f.p.x - hxo, f.p.z - kz), mx = dh < enL ? f.p.y + Math.sqrt(enL * enL - dh * dh) - OF.uyluk[0].y : ky - 0.10; if (ky > mx) ky = Math.max(mx, ky - 0.13); }
-    s.kalcaY += (ky - s.kalcaY) * Math.min(1, dt * (har > 0.3 ? 30 : 18)); kalP.set(kx, s.kalcaY, kz);
-    const gy2 = -Math.cos(2 * PI * s.faz) * har * kar(0.07, 0.16, kos) * (sek ? 0 : 1), gr2 = Math.sin(2 * PI * s.faz) * har * 0.055 * (sek ? 0 : 1);
-    ypr(kalQ, s.pelYaw + G.ky * (1 - har * 0.7) + gy2 + y.y * 0.4, s.egimP * 0.55 + G.gp * 0.35 + y.p * 0.35 + G.cm * 0.35, -s.egimR * 0.6 + gr2 + y.r * 0.35);
-    // ----- omurga -----
-    const bakP = a.egim || 0, gQ = km[K.gogus].quaternion; ypr(gQ, G.gy * (1 - har * 0.25) - gy2 * 0.9 + s.pelYaw * 0.18 + y.y, s.egimP * 0.95 + G.gp + y.p + G.cm * 0.55 + nefes * 0.006 - bakP * (A.nisan ? 0.35 : 0.15), -s.egimR * 0.95 + G.gr + y.r - gr2 * 0.5);
+    s.kalcaY += (ky - s.kalcaY) * Math.min(1, dt * (har > 0.3 ? 30 : 18)); kalP.set(kx, s.kalcaY, kz); s.ka[0] = kx; s.ka[1] = kz;
+    const gy2 = -Math.cos(2 * PI * (fazO + 0.06)) * har * kar(0.07, 0.17, kos) * (sek ? 0 : 1), gr2 = Math.sin(2 * PI * (fazO + 0.5 * (0.5 - D))) * har * kar(0.060, 0.075, kos) * (sek ? 0 : 1);
+    // eğilme koşulan yöne doğrudur, kalçanın döndüğü yöne değil
+    const egil = (q, kP, kR) => { const a1 = s.egimP * kP, b1 = s.egimR * kR, m = Math.hypot(a1, b1); return m < 1e-4 ? q : q.premultiply(tq[11].setFromAxisAngle(_x.set(a1 / m, 0, -b1 / m), m)); };
+    egil(ypr(kalQ, s.pelYaw + G.ky * (1 - har) + gy2 + y.y * 0.4, G.gp * 0.35 + y.p * 0.35 + G.cm * 0.35 * (1 - har * 0.6), gr2 + y.r * 0.35), 0.55, 0.6);
+    // ----- omurga: göğüs kalçayı yarı yola kadar izler, omuzlar kalçaya ters döner -----
+    const bakP = a.egim || 0, gQ = km[K.gogus].quaternion; egil(ypr(gQ, G.gy * (1 - har * 0.25 - kw * 0.60) - gy2 * kar(0.9, 1.2, kw) + s.pelYaw * kar(s.geri ? 0.42 : 0.55, 0.20, s.on) + y.y, G.gp + y.p + G.cm * 0.55 * (1 - har * 0.6) + nefes * 0.006 - bakP * (A.nisan ? 0.35 : 0.15), G.gr + y.r - gr2 * 0.6), 0.95, 0.95);
     const beQ = km[K.bel].quaternion.copy(kalQ).slerp(gQ, 0.46); km[K.bel].position.copy(OF.bel).applyQuaternion(kalQ).add(kalP); km[K.gogus].position.copy(OF.gogus).applyQuaternion(beQ).add(km[K.bel].position); const gP = km[K.gogus].position;
     // ----- baş: karşıya bakar, ara sıra çevreye -----
     s.bakT -= dt; if (s.bakT < 0) { s.bakT = 1.2 + Math.random() * 3.2; s.bakH = Math.random() < 0.45 ? (Math.random() - 0.5) * (s.savas > 0.5 ? 0.5 : 1.1) : 0; } const bh = a.bakYaw !== undefined ? kis(a.bakYaw, -1.15, 1.15) : s.bakH; s.bakYaw += (bh - s.bakYaw) * Math.min(1, dt * 5);
     const bQ = km[K.bas].quaternion; ypr(bQ, s.bakYaw * (hz > 1 ? 0.3 : 1) + y.y * 0.5, 0.03 - bakP * 0.75 + s.egimP * 0.25 + y.bp + (a.basEgim || 0) + s.blk * 0.10 - s.kutla * 0.25, -s.egimR * 0.35 + y.r * 0.6 + (dur === AILE.nisan.dur || dur === AILE.yay.dur ? -0.10 * s.savas : 0));
     const noQ = km[K.boyun].quaternion.copy(gQ).slerp(bQ, 0.45); km[K.boyun].position.copy(OF.boyun).applyQuaternion(gQ).add(gP); km[K.bas].position.copy(OF.bas).applyQuaternion(noQ).add(km[K.boyun].position);
     // ----- bacaklar -----
-    for (let k = 0; k < 2; k++) { const f = ayakYer[k], yy = f.yaw * 0.6 + s.pelYaw * 0.4 + (k ? -1 : 1) * 0.04; bacakCoz(s, !!k, kalP, kalQ, f.p, f.q, f.par, tv[20].set(Math.sin(yy), 0.05, Math.cos(yy))); }
+    const py = s.pelYaw + G.ky * (1 - har) * 0.5, bacaklar = () => { for (let k = 0; k < 2; k++) { const f = ayakYer[k], yy = py + sar(f.yaw - py) * 0.55 + (k ? -1 : 1) * (0.04 + s.ayrD); bacakCoz(s, !!k, kalP, kalQ, f.p, f.q, f.par, tv[20].set(Math.sin(yy), 0.05, Math.cos(yy))); } };
+    bacaklar();
+    // iki bacak birbirine değecek kadar yaklaşırsa havadaki bacak açılır
+    if (!sek) {
+      const hL = km[K.uylukL].position, hR = km[K.uylukR].position, dL = km[K.baldirL].position, dR = km[K.baldirR].position, bL = km[K.ayakL].position, bR = km[K.ayakR].position, cx = Math.cos(py), cz = -Math.sin(py), yan = (p, q) => (p.x - q.x) * cx + (p.z - q.z) * cz, hd = tv[12].set(0, 0, 0), o = tv[13]; let diz = 0;
+      if (yan(bL, bR) < 0.12 || yan(dL, dR) < 0.14) {
+        const oL = tv[14].copy(hL).lerp(dL, 0.45), oR = tv[15].copy(hR).lerp(dR, 0.45); let en = 0; const bk2 = (a1, b1, c1, d1, r1) => { const m = parcaAra(a1, b1, c1, d1, o), ek = r1 - m; if (ek > en && m > 1e-4) { en = ek; hd.copy(o).multiplyScalar(ek / m); } return Math.max(0, ek); };
+        bk2(dL, bL, dR, bR, 0.112); diz = bk2(oL, dL, oR, dR, 0.135) + Math.max(bk2(oL, dL, dR, bR, 0.120), bk2(dL, bL, oR, dR, 0.120)); hd.y = 0;
+      }
+      const ki = 1 - Math.exp(-dt * 40); s.ayr.x += (hd.x - s.ayr.x) * ki; s.ayr.z += (hd.z - s.ayr.z) * ki; s.ayrD += (Math.min(0.5, diz * 3.5) - s.ayrD) * ki;
+      if (Math.abs(s.ayr.x) + Math.abs(s.ayr.z) + s.ayrD > 0.003) { const h0 = ayakYer[0].bas ? 0 : 1, h1 = ayakYer[1].bas ? 0 : 1, m0 = h0 + h1 ? h0 / (h0 + h1) : 0.3, m1 = h0 + h1 ? h1 / (h0 + h1) : 0.3; ayakYer[0].p.x += s.ayr.x * m0 * 1.6; ayakYer[0].p.z += s.ayr.z * m0 * 1.6; ayakYer[1].p.x -= s.ayr.x * m1 * 1.6; ayakYer[1].p.z -= s.ayr.z * m1 * 1.6; bacaklar(); }
+    }
     // ----- kollar -----
     const om = s.omOrta ||= new V3(); om.set(0, 0.225, 0.012).applyQuaternion(gQ).add(gP);
     let R = s.R, L = s.L; if (A.nisan && Math.abs(bakP) > 0.01) { const c = Math.cos(bakP), si = Math.sin(bakP), d = v => { const r = v.slice(); for (const o of [0, 3, 6]) { const Yy = v[o + 1], Zz = v[o + 2]; r[o + 1] = Yy * c + Zz * si; r[o + 2] = -Yy * si + Zz * c; } return r; }; R = d(R); if (!s.kalkan) L = d(L); }
-    kolCoz(s, true, R, gP, gQ, tv[21].set(-0.62, R[1] > 0.12 ? -0.25 : -0.78, -0.34));
+    const dkx = kar(0.62, 0.34, kw), dkz = kar(-0.34, -0.80, kw); kolCoz(s, true, R, gP, gQ, tv[21].set(-dkx, R[1] > 0.12 ? -0.25 : kar(-0.78, -0.50, kw), dkz));
     if (A.iki && !s.kalkan) { // sol el sapın altını tutar
       const eR = km[K.elR], D = tv[16].set(0, 0, 1).applyQuaternion(eR.quaternion), F = tv[17].set(0, -1, 0).applyQuaternion(eR.quaternion), g = tv[18].copy(ISK.tutus[1]).applyQuaternion(eR.quaternion).add(eR.position).sub(om), of = s.silahB?.sapOfs ?? A.sapOfs ?? -0.17; L = [g.x + D.x * of, g.y + D.y * of, g.z + D.z * of, D.x, D.y, D.z, F.x, F.y, F.z]; if (of > 0.3) { L[6] = 0.3; L[7] = 0.9; L[8] = 0; } if (rahat > 0.4 && !s.vurus) L = harmanla(L, RAHAT.L, yum(0.4, 0.8, rahat)); s.L = L; }
-    kolCoz(s, false, L, gP, gQ, tv[21].set(0.62, L[1] > 0.12 ? -0.25 : -0.78, -0.34));
+    kolCoz(s, false, L, gP, gQ, tv[21].set(dkx, L[1] > 0.12 ? -0.25 : kar(-0.78, -0.50, kw), dkz));
     if (s.gizle && u.silah) { const t = s.vurus ? s.vurus.t : 9; u.silah.visible = t < 0.105 || t > 0.40; }        // fırlatılan şey elden çıkar, sonra yenisi alınır
     // gözler ve kırpma
     const bk = u.ten.userData.u.zBakis.value; bk.x = kis((bh - s.bakYaw) * 0.5, -0.25, 0.25); bk.y = 0; s.kirpT -= dt; if (s.kirpT < -0.16) s.kirpT = 1.4 + Math.random() * 3.6; u.ten.userData.u.zKirp.value = s.kirpT < 0 ? Math.sin(-s.kirpT / 0.16 * PI) : s.blk > 0.5 ? 0.18 : 0;

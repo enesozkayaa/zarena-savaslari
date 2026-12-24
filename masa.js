@@ -7,12 +7,12 @@
 const Masa = (() => {
   const T = THREE, MASA_Y = 0.92, ZY = Alet.ZK / 2;
   let grup = null, n = 0, W = 4, D = 1.6, mumlar = [];
-  const yerler = [], zarlar = new Map(), depo = new Map();       // zarlar: no → { m, Z, t, ... }
+  const yerler = [], zarYeri = [], zarlar = new Map(), depo = new Map();       // zarlar: no → { m, Z, t, ... }
   let esyalar = [];                                              // [{ g, i, id, t0, alindi, ucus }]
   let yaziK = 1;                                                 // eşya adlarının boyu: küçük ekranda büyür
   // Büyüyen adlar yan yana sığsın diye bir aşağıda bir yukarıda durur
   function adYerlestir(e) { const cift = esyalar.length > 5 || e.adet > 5, k = cift ? 1 + (yaziK - 1) * 0.45 : yaziK, b = 0.165 * k; e.et.scale.set(b * e.oran, b, 1); e.et.position.y = MASA_Y + e.adY + (k - 1) * (0.10 + (cift ? 0 : (e.i % 2) * 0.34)); }
-  function yaziBoy(k) { yaziK = k; esyalar.forEach(e => { if (e.et && !e.bitti) adYerlestir(e); }); }
+  function yaziBoy(k) { yaziK = k; esyalar.forEach(e => { if (e.et && !e.bitti) adYerlestir(e); }); zarlar.forEach(degerYerlestir); }
 
   // ================= Masa =================
   function kur(oyuncuSayisi) {
@@ -26,32 +26,50 @@ const Masa = (() => {
       const a = Math.PI + (i - (n - 1) / 2) * adim; let x = Math.sin(a) * r * Math.max(1, W / 2 / r + 0.2), z = Math.cos(a) * r;
       if (Math.abs(x) < W / 2 + 0.4) z = Math.min(z, -D / 2 - 0.75); yerler.push({ x, z, yon: Math.atan2(-x, -z) });
     }
+    zarYeriKur();
+  }
+  // Herkesin zarının duracağı yer: kendi önünde ama birbirinden ayrık (biri ötekinin önünü kapatmasın)
+  const ZX = 0.60, ZZ = 1.0, ayrik = (dx, dz) => Math.hypot(dx / ZX, dz / ZZ);
+  function zarYeriKur() {
+    const sx = W / 2 - 0.55, sz = D / 2 - 0.5; zarYeri.length = 0;
+    yerler.forEach((p, i) => { const t = 1 - 2 * i / (n - 1 || 1); zarYeri.push(n <= 5 ? { x: kis(p.x * 0.85, -sx, sx), z: kis(p.z + 1.95, -sz, sz) } : { x: t * sx, z: -0.30 + 0.75 * Math.abs(t) ** 3 }); });      // kalabalıkta eşit aralıklı bir yay
   }
   function temizle() {
     grup?.removeFromParent(); grup = null; mumlar.forEach(Efekt.atesSondur); mumlar = [];
-    zarlar.forEach(z => { z.m.removeFromParent(); Sahne.at(z.et); }); zarlar.clear(); esyalar.forEach(esyaAt); esyalar = [];
+    zarlar.forEach(zarSil); zarlar.clear(); esyalar.forEach(esyaAt); esyalar = [];
   }
   function esyaAt(e) { Sahne.at(e.et); e.g.removeFromParent(); e.g.traverse(o => { if (o.isMesh && o.userData.gecici) o.geometry.dispose(); }); }
   const yer = no => yerler[no] || { x: 0, z: -2, yon: 0 }, masaKenar = () => ({ W, D, y: MASA_Y });
 
   // ================= Zarlar =================
   const kis = (x, a, b) => Math.max(a, Math.min(b, x));
+  function zarSil(z) { z.m.removeFromParent(); Sahne.at(z.dg); Sahne.at(z.et); z.dg = z.et = null; }
+  // Zar durunca üstünde atılan sayı belirir; sıra belli olunca onun da üstünde kaçıncı seçeceği yazar
+  function degerGoster(z, hemen) { if (z.dg) return; z.dg = Sahne.zarSprite(z.v, z.renk); z.dt = hemen ? 9 : 0; Sahne.scene.add(z.dg); degerYerlestir(z); }
+  function degerYerlestir(z) {
+    const b = 0.30 * yaziK, t = z.dt ?? 9, buyu = t < 0.32 ? 1 + 0.35 * Math.sin(t / 0.32 * Math.PI) - Math.pow(1 - t / 0.32, 2) : 1; if (z.dg) { z.dg.scale.set(b * Math.max(0.01, buyu), b * Math.max(0.01, buyu), 1); z.dg.position.set(z.son.x, z.son.y + ZY + 0.05 + b * 0.5, z.son.z); }
+    if (z.et) { const e = 0.20 * yaziK; z.et.scale.set(e * z.oran, e, 1); z.et.position.set(z.son.x, z.son.y + ZY + 0.06 + b + e * 0.5, z.son.z); }
+  }
   function zarAt(no, v, renk, hemen) {
-    const eski = zarlar.get(no); if (eski) { eski.m.removeFromParent(); Sahne.at(eski.et); }
+    const eski = zarlar.get(no); if (eski) zarSil(eski);
     const m = Alet.zar(renk), p = yer(no); Sahne.scene.add(m);
     // oyuncunun önündeki hedef; atış elinin olduğu yerden başlar
-    const hx = kis(p.x * 0.85, -W / 2 + 0.55, W / 2 - 0.55), hz = kis(p.z + 1.95, -D / 2 + 0.5, D / 2 - 0.5), dx = hx - p.x, dz = hz - p.z, L = Math.hypot(dx, dz) || 1, yon = { x: dx / L, z: dz / L };
+    const { x: hx, z: hz } = zarYeri[no] || { x: 0, z: 0 }, dx = hx - p.x, dz = hz - p.z, L = Math.hypot(dx, dz) || 1, yon = { x: dx / L, z: dz / L };
     const bas = new T.Vector3(p.x + yon.x * 0.46 - yon.z * 0.10, 1.24, p.z + yon.z * 0.46 + yon.x * 0.10), dolu = [...zarlar.entries()].filter(([k, z]) => k !== no && z.kalkis === undefined).map(([, z]) => z.son);
-    const z = { m, v, t: hemen ? 99 : -0.27, et: null, ses: !hemen, c: 0 };
-    if (!hemen) z.Z = Fizik.zarHesapla({ kenar: Alet.ZK, sayi: v, p: bas, yon, hiz: kis(L * 1.32, 1.6, 3.2), ortam: { y: 0, masa: { W, D, y: MASA_Y } }, uygun: (x, q) => Math.hypot(x - hx, q - hz) < 0.42 && dolu.every(s => Math.hypot(s.x - x, s.z - q) > Alet.ZK * 1.5) });
+    // masadan uzakta duran, zarı masaya yetişecek kadar yukarı atar
+    const hiz = kis(L * 1.32, 1.6, 3.2); let bos = 0; while (bos < L && (Math.abs(bas.x + yon.x * bos) > W / 2 - 0.12 || Math.abs(bas.z + yon.z * bos) > D / 2 - 0.12)) bos += 0.04; const uc = bos / hiz, vy = uc > 0.1 ? Math.max(0.5, 4.905 * uc - 0.15 / uc) : 0.5;
+    const z = { m, v, renk, t: hemen ? 99 : -0.27, et: null, dg: null, ses: !hemen, c: 0 };
+    if (!hemen) z.Z = Fizik.zarHesapla({ kenar: Alet.ZK, sayi: v, p: bas, yon, hiz, vy, ortam: { y: 0, masa: { W, D, y: MASA_Y } }, uygun: (x, q) => Math.max(0, Math.hypot(x - hx, q - hz) - 0.28) + dolu.reduce((k, s) => k + 2 * Math.max(0, 0.9 - ayrik(s.x - x, s.z - q)), 0) });
     if (z.Z) { z.son = z.Z.son.clone(); m.visible = false; }
-    else { z.son = new T.Vector3(hx, MASA_Y + ZY + 0.004, hz); z.t = 99; m.position.copy(z.son); m.quaternion.setFromAxisAngle(new T.Vector3(0, 1, 0), Math.random() * 6.28).multiply(new T.Quaternion().setFromUnitVectors(new T.Vector3(...Fizik.YUZ[v]), new T.Vector3(0, 1, 0))); }
+    else { z.son = new T.Vector3(hx, MASA_Y + ZY + 0.004, hz); z.t = 99; m.position.copy(z.son); m.quaternion.setFromAxisAngle(new T.Vector3(0, 1, 0), Math.random() * 6.28).multiply(new T.Quaternion().setFromUnitVectors(new T.Vector3(...Fizik.YUZ[v]), new T.Vector3(0, 1, 0))); degerGoster(z, hemen); }
     zarlar.set(no, z); return z;
   }
-  function zarKaldir(nolar) { nolar.forEach(no => { const z = zarlar.get(no); if (z) z.kalkis = 0; }); }
+  // havadaki zarın sayısı daha okunmaz; 'zarTut' zarları sonradan tanımak için verir (yeniden atılanla karışmasın)
+  const havada = z => !!z && !!z.Z && z.kalkis === undefined && z.t <= z.Z.sure - 0.12 && [...zarlar.values()].includes(z), ucuyor = no => havada(zarlar.get(no)), zarTut = nolar => (nolar || [...zarlar.keys()]).map(no => zarlar.get(no)).filter(Boolean);
+  function zarKaldir(L) { zarlar.forEach(z => { if (L.includes(z)) z.kalkis = z.kalkis ?? 0; }); }
   function zarlariTopla() { zarlar.forEach(z => { z.kalkis = z.kalkis ?? 0; }); }
   function siraGoster(sira) {
-    sira.forEach((no, k) => { const z = zarlar.get(no); if (!z) return; Sahne.at(z.et); z.et = Sahne.metinSprite(`${k + 1}.`, k === 0 ? '#ffd98a' : '#f4ead8', 0.24); z.et.position.copy(z.son).add(new T.Vector3(0, 0.32, 0)); Sahne.scene.add(z.et); });
+    sira.forEach((no, k) => { const z = zarlar.get(no); if (!z || z.kalkis !== undefined) return; Sahne.at(z.et); z.et = Sahne.metinSprite(`${k + 1}.`, k === 0 ? '#ffd98a' : '#f4ead8', 0.2); z.oran = z.et.scale.x / z.et.scale.y; Sahne.scene.add(z.et); degerGoster(z, true); degerYerlestir(z); });
   }
 
   // ================= Eşyalar =================
@@ -90,10 +108,11 @@ const Masa = (() => {
   const DUS = 0.55, DT = Math.sqrt(2 * DUS / 9.81), ZIP = 0.20 * 9.81 * DT;      // düşüş yüksekliği, süresi, ilk sekme hızı
   function guncelle(dt, sesler) {
     zarlar.forEach((z, no) => {
-      if (z.kalkis !== undefined) { z.kalkis += dt; const k = Math.min(1, z.kalkis / 0.35), p = yer(no); if (z.et) z.et.visible = false; z.m.position.set(z.son.x + (p.x - z.son.x) * k, z.son.y + Math.sin(k * Math.PI) * 0.35, z.son.z + (p.z - z.son.z) * k); z.m.rotateX(dt * 9); if (k >= 1) { z.m.removeFromParent(); Sahne.at(z.et); zarlar.delete(no); } return; }
+      if (z.kalkis !== undefined) { z.kalkis += dt; const k = Math.min(1, z.kalkis / 0.35), p = yer(no); if (z.et) z.et.visible = false; if (z.dg) z.dg.visible = false; z.m.position.set(z.son.x + (p.x - z.son.x) * k, z.son.y + Math.sin(k * Math.PI) * 0.35, z.son.z + (p.z - z.son.z) * k); z.m.rotateX(dt * 9); if (k >= 1) { zarSil(z); zarlar.delete(no); } return; }
+      if (z.dg && z.dt < 0.32) { z.dt += dt; degerYerlestir(z); }
       if (z.t >= 98 || !z.Z) return; z.t += dt; if (z.t < 0) return; z.m.visible = true; Fizik.zarOku(z.Z, z.t, z.m.position, z.m.quaternion);
       while (z.c < z.Z.carp.length && z.Z.carp[z.c][0] <= z.t) { const h = z.Z.carp[z.c][1]; if (z.ses) { if (h > 1.1) sesler.zarDus(h, z.m.position); else sesler.zarTik(h, z.m.position); } if (h > 1.2) Efekt.toz(z.m.position.x, MASA_Y + 0.02, z.m.position.z, 1.5, { a: 0.07, guc: 0.3 }); z.c++; }
-      if (z.t > z.Z.sure) z.t = 99;
+      if (z.t > z.Z.sure - 0.12) degerGoster(z); if (z.t > z.Z.sure) z.t = 99;
     });
     const zaman = Sahne.zaman;
     for (const e of esyalar) {
@@ -109,5 +128,5 @@ const Masa = (() => {
     }
   }
 
-  return { kur, temizle, yaziBoy, yer, zarAt, zarKaldir, zarlariTopla, siraGoster, esyalariCikar, esyaUcur, vurgula, esyaBul, masadaNokta, ekranda, guncelle, masaKenar, get zarSay() { return zarlar.size; }, MASA_Y };
+  return { kur, temizle, yaziBoy, yer, zarAt, havada, ucuyor, zarTut, zarKaldir, zarlariTopla, siraGoster, esyalariCikar, esyaUcur, vurgula, esyaBul, masadaNokta, ekranda, guncelle, masaKenar, get zarSay() { return zarlar.size; }, MASA_Y };
 })();

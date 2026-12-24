@@ -34,7 +34,7 @@ const Sahne = (() => {
     if (document.fonts?.load) await Promise.race([Promise.all(['800 54px "Alegreya Sans"', '700 58px Cinzel', '900 100px Cinzel'].map(f => document.fonts.load(f, 'Şğıİ1'))).catch(() => { }), nefes(2500)]);
     Doku.gurultuKur(); Gorsel.gunesKur(scene); Gok.kur(scene); Efekt.kur(scene);
     ilerle(0.06, 'Savaşçılar hazırlanıyor'); await nefes();
-    const ad = Model.adlar(); for (let i = 0; i < ad.length; i++) { Model.al(ad[i]); if (i % 5 === 4) { ilerle(0.06 + 0.20 * i / ad.length, 'Savaşçılar hazırlanıyor'); await nefes(); } }
+    const ad = Model.adlar(); for (let i = 0; i < ad.length; i++) { Model.al(ad[i]); Insan.onHazir(ad[i]); if (i % 5 === 4) { ilerle(0.06 + 0.20 * i / ad.length, 'Savaşçılar hazırlanıyor'); await nefes(); } }
     ilerle(0.27, 'Taşlar yontuluyor'); await nefes();
     for (const [i, d] of ['tas', 'blok', 'duvar', 'mermer', 'tugla', 'ahsap', 'metal', 'dovme', 'kumas', 'kum', 'ten', 'deri'].entries()) { if (Doku.TARIF[d]) Doku.pisir(d); ilerle(0.27 + 0.13 * i / 12, 'Taşlar yontuluyor'); await nefes(); }
     ilerle(0.42, 'Arena kuruluyor'); await nefes(20); arenaYap(Motor.arenaR(3), []);
@@ -186,6 +186,12 @@ const Sahne = (() => {
     const a = g.createLinearGradient(0, 0, 0, 96); a.addColorStop(0, '#2a1a10e8'); a.addColorStop(1, '#120a06e8'); g.fillStyle = a; g.beginPath(); g.roundRect(4, 6, w - 8, 84, 10); g.fill(); g.strokeStyle = '#c9a35c'; g.lineWidth = 2.5; g.stroke(); g.strokeStyle = '#c9a35c50'; g.lineWidth = 1.5; g.beginPath(); g.roundRect(11, 13, w - 22, 70, 6); g.stroke();
     g.shadowColor = '#000'; g.shadowBlur = 6; g.fillStyle = renk; g.fillText(metin, w / 2, 51); const s = yaziSprite(c, 6); s.scale.set(boy * w / 96, boy, 1); return s;
   }
+  // Atılan zarın değeri: oyuncunun renginde levha, üstünde kocaman sayı
+  function zarSprite(v, renk) {
+    const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 160; const r = new T.Color(renk), css = k => '#' + r.clone().multiplyScalar(k).getHexString(); g.shadowColor = '#000c'; g.shadowBlur = 12; g.shadowOffsetY = 4; g.fillStyle = '#fbf3e0'; g.beginPath(); g.roundRect(14, 12, 132, 132, 30); g.fill(); g.shadowColor = 'transparent';
+    const a = g.createLinearGradient(0, 20, 0, 136); a.addColorStop(0, css(0.62)); a.addColorStop(1, css(0.30)); g.fillStyle = a; g.beginPath(); g.roundRect(23, 21, 114, 114, 22); g.fill(); g.font = `900 104px ${BASLIK}`; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; const m = g.measureText(String(v)), y = 78 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+    g.lineJoin = 'round'; g.lineWidth = 14; g.strokeStyle = '#120a06'; g.strokeText(v, 80, y); g.fillStyle = '#fff'; g.fillText(v, 80, y); return yaziSprite(c, 6);
+  }
   const partikul = (x, y, z, renk, sayi = 10, hiz = 3) => Efekt.parilti(x, y, z, renk, sayi, { hiz: hiz * 0.4, yuk: hiz * 0.4, yay: 0.35 });
 
   // ================= İksirler =================
@@ -260,7 +266,7 @@ const Sahne = (() => {
   function cosku(k) { if (typeof Seyirci !== 'undefined') Seyirci.cosku(k); }
 
   return {
-    kur, arenaKur, takimRenkleri, alanGuncelle, at, paylas, yorunge, yorungeAl, elle, kameraSifirla, metinSprite, sars, zemindeNokta, etiketYap, etiketCiz, partikul, sayiGoster, emojiSprite, ucur, kapiAc, perde, diskMat, isikDisk,
+    kur, arenaKur, takimRenkleri, alanGuncelle, at, paylas, yorunge, yorungeAl, elle, kameraSifirla, metinSprite, zarSprite, sars, zemindeNokta, etiketYap, etiketCiz, partikul, sayiGoster, emojiSprite, ucur, kapiAc, perde, diskMat, isikDisk,
     gece, saatIlerle, saatIste, get geceMi() { return geceMi; }, gucleriCiz, gucleriTemizle, mermileriCiz, mermiPatla, ciz, cosku, GUC_EMOJI, GUC_RENK, hazirSozu,
     yuklemeDinle(f) { yukD = f; if (yukSon) f(...yukSon); }, set sinema(f) { sinema = f; }, get sinema() { return sinema; }, set fov(x) { fovH = x; }, get hazir() { return hazir; }, get bilgi() { return B; }, get R() { return arenaR; }, get zaman() { return zaman; }, get sutunlar() { return sutunlar; },
     get scene() { return scene; }, get camera() { return camera; }, get bellek() { return Gorsel.ren.info.memory; },

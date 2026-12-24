@@ -9,8 +9,8 @@ const Motor = (() => {
   const ADIM = 0.05;                 // 20 kez / saniye
   const SECIM_SURE = 10;             // bir eşya seçmek için saniye
   const ZAR_SURE = 10;               // zarını atmak için saniye (atmayanınki kendiliğinden atılır)
-  const ZAR_GOSTER = 3.2;            // son zar düştükten sonra sıra gösterilir, sonra eşyalar çıkar
-  const ZAR_ESIT = 2.2;              // "eşit!" yazısı
+  const ZAR_GOSTER = 4.4;            // son zar durur (1,5 sn), sayılar ve sıra okunur (1,3 sn), sonra eşyalar çıkar
+  const ZAR_ESIT = 3.0;              // son zar durur, "eşit!" yazısı çıkar, eşit zarlar toplanır
   const KARAR_SURE = 10;             // arenadan önce "yenisini giy / eskisini koru" için bekleme
   const GERI = 3;                    // arena geri sayımı
   const ALAN_BAS = 40, ALAN_SURE = 45, ALAN_MIN = 2.5;   // alan 40. saniyede daralmaya başlar, 45 saniyede küçülür

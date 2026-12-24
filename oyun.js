@@ -5,7 +5,7 @@
 // =============================================================
 
 const Oyun = (() => {
-  const SURUM = 23;   // sw.js ONBELLEK numarasıyla aynı tut; oyuncular farklı sürümdeyse uyarı çıkar
+  const SURUM = 24;   // sw.js ONBELLEK numarasıyla aynı tut; oyuncular farklı sürümdeyse uyarı çıkar
   const $ = id => document.getElementById(id);
   const E = Esya;
   Sahne.kur($('sahne')); Dovus.kur();
@@ -394,10 +394,21 @@ const Oyun = (() => {
     });
     oyuncuAdlari();
   }
+  // zar atılırken kamera masaya yaklaşıp yukarıdan bakar (zarın üstü görünsün), eşyalar çıkınca geri çekilir
+  const zarZamani = () => !!oyun.d && !oyun.esyaCikti && ['zar', 'zarEsit', 'zarBitti', 'takasSec'].includes(oyun.d.faz);
+  function zarKamerasi() { const z = zarZamani(); if (z === !!oyun.kamZar) return; oyun.kamZar = z; if (!oyun.kamElle) kameraMasa(false); }      // oyuncu kamerayı kendi çevirdiyse karışma
+  // Masa (ve yatay ekranda oyuncular) soldaki liste ile sağ kenar arasında kalan boşluğa tam otursun; gerekirse kamera uzaklaşır, yana kayar
+  function kadraj(hedef, pitch, mesafe) {
+    const f = innerHeight / 1.1547, orta = innerWidth / 2, p = $('siraPanel').getBoundingClientRect(), yanda = p.width > 0 && innerWidth > innerHeight && p.right < innerWidth * 0.45 && p.top < innerHeight * 0.62;
+    const sol = yanda ? p.right + 10 : 6, bos = innerWidth - 6 - sol, s = Math.sin(pitch), c = Math.cos(pitch), k = Masa.masaKenar(), nok = [[k.W / 2 + 0.1, k.y, k.D / 2]];
+    if (innerWidth > innerHeight) oyun.oyuncular.forEach(o => { const y = Masa.yer(o.no); nok.push([Math.abs(y.x) + 0.3, 1.0, y.z]); });
+    const on = nok.map(([, y, z]) => (y - hedef.y) * s + (z - hedef.z) * c); nok.forEach(([x], i) => { mesafe = Math.max(mesafe, 2 * f * x / bos + on[i]); });
+    hedef.x = Math.min(0, ...nok.map(([x], i) => -x + (orta - sol) * (mesafe - on[i]) / f)); return mesafe;
+  }
   function kameraMasa(hemen) {
-    const k = Masa.masaKenar();
-    const mesafe = Math.max(5.8, k.W * 0.72 + 2.0, (k.W + 0.4) / (1.1547 * innerWidth / innerHeight));   // masa ekrana tam sığsın
-    Sahne.yorunge({ hedef: new THREE.Vector3(0, 1.15, -0.6), yaw: 0, pitch: 0.5, mesafe });
+    const k = Masa.masaKenar(), zar = zarZamani(), hedef = new THREE.Vector3(0, zar ? 1.05 : 1.15, zar ? -0.35 : -0.6), pitch = zar ? 0.74 : 0.5;
+    const mesafe = kadraj(hedef, pitch, zar ? Math.max(4.7, k.W * 0.60 + 1.5) : Math.max(5.8, k.W * 0.72 + 2.0));
+    Sahne.yorunge({ hedef, yaw: 0, pitch, mesafe }); oyun.kamElle = false;
     const metre = innerHeight / (1.1547 * mesafe);      // masadaki bir metre ekranda kaç piksel: azsa yazılar büyür
     oyun.yaziK = Math.min(1.9, Math.max(1, 122 / metre)); Masa.yaziBoy(oyun.yaziK); oyuncuAdlari();
     if (hemen) Sahne.kameraSifirla();
@@ -406,6 +417,16 @@ const Oyun = (() => {
   // Üst panel uzayınca telefondaki düğmeler altında kalmasın
   if (typeof ResizeObserver !== 'undefined') [['draftUst', '--ustPay', 0], ['kusamim', '--altPay', 14]].forEach(([id, ad, ek]) => new ResizeObserver(() => { const h = $(id).offsetHeight; if (h) document.documentElement.style.setProperty(ad, (h + ek) + 'px'); }).observe($(id)));
 
+  // Zar masada durmadan sonucu söylenmez: önce zarlar durur (ilk), sayılar okunsun diye beklenir, sonra zarlar toplanır (son)
+  function zarIsi(nolar, ilk, son) { oyun.zarIsleri.push({ bek: Masa.zarTut(nolar), ilk, son, t: 0 }); }
+  function zarKare(dt) {
+    const L = oyun.zarIsleri || []; let ucan = 0; oyun.oyuncular.forEach(p => { if (Masa.ucuyor(p.no)) ucan |= 1 << p.no; });
+    if (ucan !== (oyun.zarUcan || 0)) { oyun.zarUcan = ucan; if (oyun.d) { siraPanelCiz(); draftDurumCiz(); } }      // zar durunca sayısı listeye de yazılır
+    for (const is of L.slice()) {
+      is.t += dt; if (is.ilk && (is.t > 3 || !is.bek.some(Masa.havada))) { is.ilk(); is.ilk = null; is.t = 0; }
+      if (!is.ilk && (!is.son || is.t > 1.3)) { L.splice(L.indexOf(is), 1); if (is.son && !oyun.esyaCikti) is.son(); }
+    }
+  }
   function draftGeldi(m) {
     if (oyun.faz !== 'draft') draftKur();
     const onceki = oyun.d;
@@ -413,7 +434,7 @@ const Oyun = (() => {
     if (m.faz !== 'bekle' && m.faz !== 'kararBekle' && anahtar !== oyun.turAnahtar) {   // yeni tur: masa boşalır
       oyun.turAnahtar = anahtar;
       Masa.kur(oyun.oyuncular.length); oyuncularMasaya();
-      oyun.zarGorulen = new Set(); oyun.esyaCikti = false; oyun.ucanlar = new Set(); oyun.giyinecek = new Set(); oyun.secili = -1;
+      oyun.zarGorulen = new Set(); oyun.zarIsleri = []; oyun.siraGizli = false; oyun.esyaCikti = false; oyun.ucanlar = new Set(); oyun.giyinecek = new Set(); oyun.secili = -1;
       $('esyaBilgi').classList.add('gizli');
       if (m.takas) banner('🔄 TAKAS TURU!', 'Zarını at: büyükten küçüğe sıralanıp herkes bir eşyasını bir alttakine verecek');
       else if (m.tur === 0) banner(`🎲 YENİ EŞYA SEÇİMİ`, m.bossGeliyor ? '🐉 Bu seçimden sonra EJDERHA geliyor!' : 'Herkes zarını atsın! Büyük atan ilk seçer');
@@ -434,20 +455,17 @@ const Oyun = (() => {
     }));
     // Eşitlik
     if (m.faz === 'zarEsit' && onceki?.faz !== 'zarEsit') {
-      const adlar = m.esit.map(g => g.map(no => oyuncu(no).ad).join(' ve ')).join(', ');
-      banner('⚖️ EŞİT!', `${adlar} yeniden atacak`);
-      Ses.kotuSec();
-      const kalkacak = m.esit.flat();
-      setTimeout(() => Masa.zarKaldir(kalkacak), 1650);
+      const say = m.esit.flat().length, adlar = say > 5 ? `${say} oyuncu` : m.esit.map(g => g.map(no => oyuncu(no).ad).join(' ve ')).join(', ');      // kalabalıkta uzun ad listesi zarların üstünü kapatmasın
+      const kalkacak = Masa.zarTut(m.esit.flat());
+      oyun.siraGizli = true; zarIsi(null, () => { oyun.siraGizli = false; banner('⚖️ EŞİT!', `${adlar} yeniden atacak`); Ses.kotuSec(); draftDurumCiz(); }, () => Masa.zarKaldir(kalkacak));
     }
     // Sıra belli oldu → eşyalar masaya çıkar
     if (m.faz === 'zarBitti' && onceki?.faz !== 'zarBitti') {
-      Masa.siraGoster(m.sira);
-      banner(`🥇 ${oyuncu(m.sira[0]).ad} ilk seçiyor!`, 'Eşyalar masaya geliyor…');
-      Ses.sira();
-      setTimeout(() => { if (oyun?.d && !oyun.esyaCikti && oyun.turAnahtar === anahtar) { Masa.zarlariTopla(); Masa.esyalariCikar(oyun.d.esyalar, oyun.d.alinan, false, korMu()); oyun.esyaCikti = true; } }, 1500);
+      oyun.siraGizli = true;
+      zarIsi(null, () => { oyun.siraGizli = false; Masa.siraGoster(m.sira); banner(`🥇 ${oyuncu(m.sira[0]).ad} ilk seçiyor!`, 'Eşyalar masaya geliyor…'); Ses.sira(); siraPanelCiz(); draftDurumCiz(); },
+        () => { Masa.zarlariTopla(); Masa.esyalariCikar(oyun.d.esyalar, oyun.d.alinan, false, korMu()); oyun.esyaCikti = true; zarKamerasi(); });
     }
-    if ((m.faz === 'secim' || m.faz === 'bekle') && !oyun.esyaCikti) { Masa.zarlariTopla(); Masa.esyalariCikar(m.esyalar, m.alinan, true, korMu()); oyun.esyaCikti = true; }
+    if ((m.faz === 'secim' || m.faz === 'bekle') && !oyun.esyaCikti) { oyun.siraGizli = false; Masa.zarlariTopla(); Masa.esyalariCikar(m.esyalar, m.alinan, true, korMu()); oyun.esyaCikti = true; }
     // Biri eşya aldı → eşya uçup ona gider, gelince giyer
     if (m.son && !oyun.ucanlar.has(m.son.i)) {
       oyun.ucanlar.add(m.son.i);
@@ -460,7 +478,7 @@ const Oyun = (() => {
       if (oyun.secili === i) { oyun.secili = -1; $('esyaBilgi').classList.add('gizli'); }
     }
     // 🔄 Takas
-    if (m.faz === 'takasSec' && onceki?.faz !== 'takasSec') { Masa.siraGoster(m.sira); banner('🔄 Sıra belli oldu', 'Bir eşyanı seç: bir alttakine gidecek'); Ses.sira(); }
+    if (m.faz === 'takasSec' && onceki?.faz !== 'takasSec') { oyun.siraGizli = true; zarIsi(null, () => { oyun.siraGizli = false; Masa.siraGoster(m.sira); banner('🔄 Sıra belli oldu', 'Bir eşyanı seç: bir alttakine gidecek'); Ses.sira(); siraPanelCiz(); }); }
     if (m.takasSonuc && onceki?.faz === 'takasSec') {
       const bn = benimNo(), ad = id => korMu() ? '🎁 ' + yildizYaz(E.al(id).p) : E.al(id).emoji + ' ' + E.al(id).ad;
       const ver = m.takasSonuc.find(t => t[0] === bn), al = m.takasSonuc.find(t => t[1] === bn);
@@ -472,7 +490,7 @@ const Oyun = (() => {
     // 🃏 Joker
     if (m.sonZar && m.sonZar.v === 6 && m.sonZar.a === 0 && oyun.ayar.oz?.joker && oyun.jokerGoruldu !== `${anahtar}.${m.sonZar.no}`) {
       oyun.jokerGoruldu = `${anahtar}.${m.sonZar.no}`;
-      setTimeout(() => banner(`🃏 ${kacisYok(oyuncu(m.sonZar.no).ad)} 6 attı!`, 'Joker kazandı: bir turda 2 eşya alabilir'), 700);
+      zarIsi([m.sonZar.no], () => setTimeout(() => banner(`🃏 ${kacisYok(oyuncu(m.sonZar.no).ad)} 6 attı!`, 'Joker kazandı: bir turda 2 eşya alabilir'), m.faz === 'zar' ? 100 : 1100));      // sıra ya da eşitlik yazısının üstüne binmesin
     }
     if (m.ekstra != null && onceki?.ekstra !== m.ekstra) { banner('🃏 JOKER!', `${kacisYok(oyuncu(m.ekstra).ad)} bu tur 2 eşya alıyor`); Ses.sira(); }
     // Sıra bende mi?
@@ -482,7 +500,7 @@ const Oyun = (() => {
     if (m.faz === 'kararBekle' && onceki?.faz !== 'kararBekle') banner('🤔 KARARLAR BEKLENİYOR', `Arena ${m.sureTop} saniye bekliyor`);
     // Uçan eşyası olmayanlar hemen giyinir
     m.kusam.forEach((k, no) => { if (!oyun.giyinecek.has(no)) Insan.giydir(oyun.k.get(no).h, korMu() ? {} : k); });
-    siraPanelCiz(); kusamimCiz(); draftDurumCiz(); bilgiCiz(); kararCiz();
+    siraPanelCiz(); kusamimCiz(); draftDurumCiz(); bilgiCiz(); kararCiz(); zarKamerasi();
   }
   // 🔄 Takas kutusu: hangi eşyanı vereceksin?
   function takasCiz(d) {
@@ -548,13 +566,14 @@ const Oyun = (() => {
     clearTimeout(bannerZaman); bannerZaman = setTimeout(() => b.classList.remove('goster'), 2200);
   }
   function draftDurumCiz() {
-    const d = oyun.d, bn = benimNo();
+    const d = oyun.d, bn = benimNo(), attim = !Masa.ucuyor(bn) && d.asamalar.map(a => a[bn]).filter(Boolean).pop();
     let t = '';
     if (d.faz === 'zar') {
       if (d.bekleyen.includes(bn)) t = `🎲 <b style="--r:#7aff5a">Zarını at!</b> ${dokun ? 'Altın düğmeye dokun' : 'Düğmeye ya da Boşluk tuşuna bas'}`;
-      else t = `🎲 Zar bekleniyor: ${d.bekleyen.map(no => `<b style="--r:${renkCss(no)}">${kacis(oyuncu(no).ad)}</b>`).join(', ')}`;
-    } else if (d.faz === 'zarEsit') t = '⚖️ Eşit atanlar kendi aralarında yeniden atacak';
-    else if (d.faz === 'zarBitti') t = '📋 Sıra belli oldu! Eşyalar masaya geliyor…';
+      else t = `${attim ? `🎲 Sen <b style="--r:#7aff5a">${attim}</b> attın · ` : '🎲 '}Zar bekleniyor: ${d.bekleyen.map(no => `<b style="--r:${renkCss(no)}">${kacis(oyuncu(no).ad)}</b>`).join(', ')}`;
+    } else if ((d.faz === 'zarEsit' || d.faz === 'zarBitti') && oyun.siraGizli) t = '🎲 Zarlar yuvarlanıyor…';
+    else if (d.faz === 'zarEsit') t = '⚖️ Eşit atanlar kendi aralarında yeniden atacak';
+    else if (d.faz === 'zarBitti') t = `📋 Sıra belli oldu!${bn >= 0 && d.sira?.includes(bn) ? ` <b style="--r:#7aff5a">${d.sira.indexOf(bn) + 1}. sen seçeceksin</b>` : ''} Eşyalar masaya geliyor…`;
     else if (d.faz === 'secim') { const s = d.sira[d.siraIdx]; t = s === bn ? '👉 <b style="--r:#7aff5a">Sıra sende!</b> Masadan bir eşyaya ' + (dokun ? 'dokun' : 'tıkla') : `⏳ Sıra <b style="--r:${renkCss(s)}">${kacis(oyuncu(s).ad)}</b> oyuncusunda`; }
     else if (d.faz === 'bekle') t = d.sonraki === 'arena' ? '⚔️ Herkes kuşandı! Arenaya çıkılıyor…' : 'Sonraki tur geliyor…';
     else if (d.faz === 'kararBekle') {
@@ -581,14 +600,15 @@ const Oyun = (() => {
   // Sol panel: kim kaç attı, sırası, bu tur ne aldı, üstünde neler var
   function siraPanelCiz() {
     const d = oyun.d, bn = benimNo();
-    const siraNo = d.sira ? Object.fromEntries(d.sira.map((no, k) => [no, k + 1])) : {};
+    const sira = oyun.siraGizli ? null : d.sira, siraNo = sira ? Object.fromEntries(sira.map((no, k) => [no, k + 1])) : {};
     const aldigi = {}; Object.entries(d.alinan).forEach(([i, no]) => { aldigi[no] = d.esyalar[i]; });
-    const liste = d.sira || oyun.oyuncular.map(p => p.no);
+    const liste = sira || oyun.oyuncular.map(p => p.no);
     const siradaki = d.faz === 'secim' ? d.sira[d.siraIdx] : -1;
-    $('siraPanel').innerHTML = `<div class="spBaslik">${d.sira ? '📋 Seçim sırası' : '🎲 Zarlar'}</div>` + liste.map(no => {
+    $('siraPanel').innerHTML = `<div class="spBaslik">${sira ? '📋 Seçim sırası' : '🎲 Zarlar'}</div>` + liste.map(no => {
       const zarlar = d.asamalar.map(a => a[no]).filter(v => v !== undefined);
       const bekliyor = d.faz === 'zar' && d.bekleyen.includes(no);
-      const zarHtml = zarlar.map((v, k) => `<span class="mzar${k < zarlar.length - 1 ? ' eski' : ''}">${zarYuz(v)}</span>`).join('') || (bekliyor ? '<span class="mzar bos">…</span>' : '');
+      const ucar = Masa.ucuyor(no); if (ucar) zarlar.pop();
+      const zarHtml = zarlar.map((v, k) => `<span class="mzar${k < zarlar.length - 1 || ucar ? ' eski' : ''}">${zarYuz(v)}</span>`).join('') + (ucar ? '<span class="mzar bos don">🎲</span>' : '') || (bekliyor ? '<span class="mzar bos">…</span>' : '');
       const al = aldigi[no] ? E.al(aldigi[no]) : null, kor = korMu();
       const kusam = d.kusam[no] || {};
       const ust = kor ? (Object.keys(kusam).length ? `🎁×${Object.keys(kusam).length}` : '') : E.YUVALAR.map(y => kusam[y] ? `<span data-ipucu="${kacis(esyaIpucu(E.al(kusam[y])))}">${E.al(kusam[y]).emoji}</span>` : '').join('');
@@ -681,7 +701,7 @@ const Oyun = (() => {
       if (!surukle.oynadi && Math.hypot(dx, dy) > 6) surukle.oynadi = true;
       if (surukle.oynadi) {
         const y = Sahne.yorungeAl();
-        Sahne.yorunge({ yaw: y.yaw - dx * 0.007, pitch: Math.max(0.08, Math.min(1.35, y.pitch + dy * 0.005)) });
+        Sahne.yorunge({ yaw: y.yaw - dx * 0.007, pitch: Math.max(0.08, Math.min(1.35, y.pitch + dy * 0.005)) }); oyun.kamElle = true;
         surukle.x = e.clientX; surukle.y = e.clientY;
       }
       return;
@@ -707,7 +727,7 @@ const Oyun = (() => {
     if (!oyun || (oyun.faz !== 'draft' && oyun.faz !== 'bitti')) return;
     e.preventDefault();
     const y = Sahne.yorungeAl();
-    Sahne.yorunge({ mesafe: Math.max(3.5, Math.min(22, y.mesafe * (e.deltaY > 0 ? 1.1 : 0.9))) });
+    Sahne.yorunge({ mesafe: Math.max(3.5, Math.min(22, y.mesafe * (e.deltaY > 0 ? 1.1 : 0.9))) }); oyun.kamElle = true;
   }, { passive: false });
   function imlecYolla(cx, cy) {
     const simdi = performance.now();
@@ -1327,7 +1347,7 @@ const Oyun = (() => {
     if (oyun) {
       if (oyun.faz === 'draft' || oyun.faz === 'bitti') {
         if (oyun.faz === 'draft') { sureCiz(); imlecleriCiz(dt, simdi); seciyorCiz(simdi); }
-        if (oyun.faz === 'draft') Masa.guncelle(dt, masaSesleri); else Dovus.kursuKare(dt);
+        if (oyun.faz === 'draft') { Masa.guncelle(dt, masaSesleri); zarKare(dt); } else Dovus.kursuKare(dt);
         const d = oyun.d, siradaki = d && d.faz === 'secim' ? d.sira[d.siraIdx] : -1, sy = oyun.k.get(siradaki)?.h.position;
         oyun.k.forEach((v, no) => {
           const bitti = oyun.faz === 'bitti', kutla = bitti && (no === oyun.kutlayan || (oyun.kutlayanTakim >= 0 && takimOf(no) === oyun.kutlayanTakim));

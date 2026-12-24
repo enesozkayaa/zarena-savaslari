@@ -121,10 +121,10 @@ const Sekil = (() => {
         P.push(nk[i].x + (A.x * sy + B.x * cx) * q, nk[i].y + (A.y * sy + B.y * cx) * q, nk[i].z + (A.z * sy + B.z * cx) * q);
         const nx = c / yx, ny = s / yy, L = Math.hypot(nx, ny) || 1, e = -dr; const v = new T.Vector3().addScaledVector(A, ny / L).addScaledVector(B, nx / L).addScaledVector(tg[i], e).normalize(); N.push(v.x, v.y, v.z); U.push(f * rO, t * boyu); }
     }
-    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const p = i * (m + 1) + j, q = p + m + 1; I.push(p, p + 1, q, p + 1, q + 1, q); }
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const p = i * (m + 1) + j, q = p + m + 1; I.push(p, q, p + 1, p + 1, q, q + 1); }      // yüzeyler dışa bakar
     if (!kapali && o.kapak !== false) for (const uc of [0, n]) { const k0 = P.length / 3, T0 = tg[uc], yon = uc ? 1 : -1, q = R(uc / n); if (q < 1e-4) continue; const kub = o.kubbe ? q * o.kubbe : 0; const M = nk[uc].clone().addScaledVector(T0, yon * kub); P.push(M.x, M.y, M.z); N.push(T0.x * yon, T0.y * yon, T0.z * yon); U.push(0, 0);
       for (let j = 0; j <= m; j++) { const b0 = (uc * (m + 1) + j) * 3; P.push(P[b0], P[b0 + 1], P[b0 + 2]); if (kub) { const v = new T.Vector3(N[b0], N[b0 + 1], N[b0 + 2]).addScaledVector(T0, yon * 0.6).normalize(); N.push(v.x, v.y, v.z); } else N.push(T0.x * yon, T0.y * yon, T0.z * yon); U.push(Math.cos(j / m * PI * 2) * q, Math.sin(j / m * PI * 2) * q); }
-      for (let j = 0; j < m; j++) { if (uc) I.push(k0, k0 + 1 + j, k0 + 2 + j); else I.push(k0, k0 + 2 + j, k0 + 1 + j); } }
+      for (let j = 0; j < m; j++) { if (uc) I.push(k0, k0 + 2 + j, k0 + 1 + j); else I.push(k0, k0 + 1 + j, k0 + 2 + j); } }
     const g = geoYap(P, N, U, I);
     return o.kesit ? yumusat(g, 40) : g;
   }

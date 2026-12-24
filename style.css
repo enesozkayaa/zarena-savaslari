@@ -105,6 +105,8 @@ label { font-weight: 700; font-size: 16px; }
 .mzar i { display: block; border-radius: 50%; } .mzar i.n { background: #2a1408; }
 .mzar.eski { opacity: .4; transform: scale(.8); }
 .mzar.bos { display: grid; place-items: center; grid-template: none; font-weight: 900; color: #6b5a44; }
+.mzar.don { padding: 0; font-size: 15px; line-height: 1; background: none; box-shadow: none; animation: zarDon .7s linear infinite; }
+@keyframes zarDon { to { transform: rotate(360deg); } }
 #esyaBilgi { position: absolute; right: max(12px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%); width: min(264px, 42vw); padding: 13px 15px; }
 #esyaBilgi.p8, #esyaBilgi.p9, #esyaBilgi.p10 { border-color: #f0cf82; box-shadow: 0 8px 30px #0009, 0 0 26px #d8a24a55; }
 .ebUst { display: flex; gap: 10px; align-items: center; }
@@ -242,7 +244,7 @@ body.izliyor .dokunmatik { display: none !important; }
 @media (max-width: 640px), (max-height: 480px) {
   #draftBaslik { font-size: 15px; } #draftDurum { font-size: 14.5px; }
   #siraPanel { top: auto; bottom: calc(max(8px, env(safe-area-inset-bottom)) + var(--altPay, 62px)); transform: none; width: min(196px, 46vw); max-height: 32vh; padding: 5px; }
-  .spAd { font-size: 13px; } .spAlt { font-size: 12px; } .mzar { width: 17px; height: 17px; padding: 2px; }
+  .spAd { font-size: 13px; } .spAlt { font-size: 12px; } .mzar { width: 17px; height: 17px; padding: 2px; } .mzar.don { padding: 0; font-size: 13px; }
   #esyaBilgi { top: auto; bottom: calc(max(8px, env(safe-area-inset-bottom)) + var(--altPay, 62px)); transform: none; width: min(206px, 48vw); padding: 9px; }
   .ebEmo { font-size: 27px; } .ebAd { font-size: 14.5px; } .ebYuva { font-size: 12.5px; } #esyaBilgi ul { font-size: 14px; margin: 6px 0; }
   #zarAtBtn { font-size: 22px; padding: 12px 24px; bottom: auto; top: calc(max(10px, env(safe-area-inset-top)) + var(--ustPay, 66px) + 48px); }

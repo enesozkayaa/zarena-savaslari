@@ -96,20 +96,20 @@ const Fizik = (() => {
   // Yani zar gerçekten yuvarlanır ama üstte hep evin attığı sayı çıkar.
   const YUZ = { 1: [0, 1, 0], 6: [0, -1, 0], 2: [0, 0, 1], 5: [0, 0, -1], 3: [1, 0, 0], 4: [-1, 0, 0] };
   function zarHesapla(o) {
-    const h = o.kenar / 2, yar = h * 0.16, ic = h - yar, R = o.rastgele || Math.random; let iyi = null;
-    for (let de = 0; de < 40 && !iyi; de++) {
+    const h = o.kenar / 2, yar = h * 0.16, ic = h - yar, R = o.rastgele || Math.random; let iyi = null, kt = Infinity;
+    for (let de = 0; de < 40 && kt > 0; de++) {
       const gev = 1 + de * 0.02, v = new T.Vector3(o.yon.x, 0, o.yon.z).multiplyScalar(o.hiz * (0.82 + R() * 0.36) / gev), y = new T.Vector3(-o.yon.z, 0, o.yon.x);
-      v.addScaledVector(y, (R() - 0.5) * 0.7); v.y = 0.5 + R() * 0.7;
+      v.addScaledVector(y, (R() - 0.5) * 0.7); v.y = (o.vy || 0.5) + R() * 0.7;
       const B = cisim({ boyut: [h, h, h], noktalar: kose(ic, ic, ic), yar, kutle: 1, se: 0.34, sf: 0.42, p: o.p, v, q: new T.Quaternion(R() - 0.5, R() - 0.5, R() - 0.5, R() - 0.5).normalize(), w: y.clone().multiplyScalar(9 + R() * 9).add(new T.Vector3(R() - 0.5, R() - 0.5, R() - 0.5).multiplyScalar(9)) });
       const iz = [], carp = []; let t = 0, disari = false;
       while (t < 3.2 && !B.uyku) { for (let i = 0; i < 2; i++) adim(B, H, o.ortam, (_, hz) => carp.push([t, hz])); t += H * 2; iz.push(B.p.x, B.p.y, B.p.z, B.q.x, B.q.y, B.q.z, B.q.w); if (B.p.y < o.ortam.masa.y) { disari = true; break; } }
       const M = o.ortam.masa; if (disari || !B.uyku && de < 30 || Math.abs(B.p.x) > M.W / 2 - o.kenar * 0.9 || Math.abs(B.p.z) > M.D / 2 - o.kenar * 0.9) continue;
-      if (o.uygun && !o.uygun(B.p.x, B.p.z) && de < 34) continue;
+      const kotu = o.uygun ? Math.max(0, o.uygun(B.p.x, B.p.z) - de * 0.012) : 0; if (kotu >= kt) continue;      // 0: tam yerinde; olmazsa denenenlerin en iyisi kalır
       // hangi yüz üstte?
       let en = -2, ust = null; for (const e of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) { a.set(...e).applyQuaternion(B.q); if (a.y > en) { en = a.y; ust = e; } }
       if (en < 0.985 && de < 34) continue;
       const boya = new T.Quaternion().setFromUnitVectors(new T.Vector3(...YUZ[o.sayi]), new T.Vector3(...ust));
-      iyi = { iz: new Float32Array(iz), carp, sure: t, boya, dt: H * 2, son: B.p.clone() };
+      iyi = { iz: new Float32Array(iz), carp, sure: t, boya, dt: H * 2, son: B.p.clone() }; kt = kotu;
     }
     return iyi;
   }

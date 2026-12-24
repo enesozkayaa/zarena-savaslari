@@ -52,18 +52,18 @@ const Alet = (() => {
     k.ekle(altin(), S.kutu(0.075, 0.085, 0.016, 0.008), yer(0, h - 0.02, e / 2 + 0.010)); k.ekle(duz('delik', { color: 0x050403, roughness: 1 }), S.kutu(0.010, 0.026, 0.004, 0.002), yer(0, h - 0.028, e / 2 + 0.019)); return k.bitir(); });
 
   // ================= Zar =================
-  const ZK = 0.2, zarMat = new Map();
+  const ZK = 0.34, ZN = ZK * 0.104, zarMat = new Map();       // zarın kenarı ve noktasının yarıçapı: karşıdan bakınca okunacak kadar iri
   const NOKTA = { 1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]], 4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], 6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]] };
   let zarG = null, nokG = null;
   function zar(renk) {
     if (!zarG) {
-      zarG = S.kutu(ZK, ZK, ZK, ZK * 0.15); zarG.userData.paylasimli = true; const y = new S.Yapi(), c = S.torna([[0, 0.0004], [0.012, 0.0007], [0.0155, 0.0012], [0.0170, 0.0004]], 22), q = new T.Quaternion(), b = new T.Vector3(1, 1, 1);
+      zarG = S.kutu(ZK, ZK, ZK, ZK * 0.15); zarG.userData.paylasimli = true; const y = new S.Yapi(), c = S.torna([[ZN, 0.0006], [ZN * 0.91, 0.0018], [ZN * 0.70, 0.0010], [0, 0.0006]], 24), q = new T.Quaternion(), b = new T.Vector3(1, 1, 1);
       // çukur gibi ışık alsın: normaller içe bakar
-      { const p = c.attributes.position, n = c.attributes.normal; for (let i = 0; i < p.count; i++) { const v = new T.Vector3(-p.getX(i) * 46, 1, -p.getZ(i) * 46).normalize(); n.setXYZ(i, v.x, v.y, v.z); } }
-      for (const [v, e] of Object.entries(Fizik.YUZ)) { const n = new T.Vector3(...e); q.setFromUnitVectors(new T.Vector3(0, 1, 0), n); const u = new T.Vector3(1, 0, 0).applyQuaternion(q), w = new T.Vector3(0, 0, 1).applyQuaternion(q); NOKTA[v].forEach(([a, d]) => y.ekle(c, new T.Matrix4().compose(n.clone().multiplyScalar(ZK / 2).addScaledVector(u, a * ZK * 0.245).addScaledVector(w, d * ZK * 0.245), q, b.clone().multiplyScalar(+v === 1 ? 1.35 : 1)))); }
+      { const p = c.attributes.position, n = c.attributes.normal; for (let i = 0; i < p.count; i++) { const v = new T.Vector3(-p.getX(i) * 0.5 / ZN, 1, -p.getZ(i) * 0.5 / ZN).normalize(); n.setXYZ(i, v.x, v.y, v.z); } }
+      for (const [v, e] of Object.entries(Fizik.YUZ)) { const n = new T.Vector3(...e); q.setFromUnitVectors(new T.Vector3(0, 1, 0), n); const u = new T.Vector3(1, 0, 0).applyQuaternion(q), w = new T.Vector3(0, 0, 1).applyQuaternion(q); NOKTA[v].forEach(([a, d]) => y.ekle(c, new T.Matrix4().compose(n.clone().multiplyScalar(ZK / 2).addScaledVector(u, a * ZK * 0.255).addScaledVector(w, d * ZK * 0.255), q, b.clone().multiplyScalar(+v === 1 ? 1.45 : 1)))); }
       nokG = y.bitir(); nokG.userData.paylasimli = true;
     }
-    if (!zarMat.has(renk)) { const c = new T.Color(renk); c.multiplyScalar(0.62); const acik = c.r + c.g + c.b > 1.3, m = new T.MeshPhysicalMaterial({ color: c, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05, emissive: c.clone().multiplyScalar(0.12) }), n = new T.MeshStandardMaterial({ color: acik ? 0x141210 : 0xf2eee4, roughness: 0.45 }); m.userData.paylasimli = n.userData.paylasimli = true; zarMat.set(renk, [m, n]); }
+    if (!zarMat.has(renk)) { const c = new T.Color(renk), acik = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722 > 0.36; c.multiplyScalar(0.62); const m = new T.MeshPhysicalMaterial({ color: c, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.05, emissive: c.clone().multiplyScalar(0.12) }), n = new T.MeshStandardMaterial({ color: acik ? 0x141210 : 0xf2eee4, roughness: 0.45 }); m.userData.paylasimli = n.userData.paylasimli = true; zarMat.set(renk, [m, n]); }
     const [m, n] = zarMat.get(renk), g = new T.Group(), a = new T.Mesh(zarG, m), b = new T.Mesh(nokG, n); a.castShadow = a.receiveShadow = true; b.receiveShadow = true; g.add(a, b); return g;
   }
 
@@ -101,7 +101,7 @@ const Alet = (() => {
   }
   // ================= Ateş ızgarası =================
   const vent = () => ortakNesne('vent', () => { const k = new Kur(), d = demir(), t = D('tas', { renk: 0xa89a86, kir: 0.8 }); for (let i = 0; i < 12; i++) { const a = (i + 0.5) / 12 * PI * 2; k.ekle(t, S.kutu(0.40, 0.10, 0.20, 0.018, 0.014, i), yer(Math.sin(a) * 0.80, 0.012, Math.cos(a) * 0.80, 0, a), gri(0.85 + (i * 0.37 % 0.25)), { uvx: i }); }
-    k.ekle(duz('ventKor', { color: 0x140804, emissive: 0xff4008, emissiveIntensity: 1.4, roughness: 1 }), S.torna([[0, -0.10], [0.72, -0.02]], 30)); for (let i = -4; i <= 4; i++) { const x = i * 0.155, w = 2 * Math.sqrt(0.72 * 0.72 - x * x); k.ekle(d, S.kutu(0.030, 0.026, w, 0.006), yer(x, 0.030, 0)); k.ekle(d, S.kutu(w, 0.020, 0.024, 0.005), yer(0, 0.020, x)); } k.ekle(d, S.halka(0.715, 0.032, 44, 8, [1.25, 0.8]), yer(0, 0.028, 0)); return k.bitir(); });
+    k.ekle(duz('ventKor', { color: 0x140804, emissive: 0xc02204, emissiveIntensity: 0.30, roughness: 1 }), S.torna([[0.70, 0.016], [0, 0.013]], 30)); for (let i = -4; i <= 4; i++) { const x = i * 0.155, w = 2 * Math.sqrt(0.72 * 0.72 - x * x); k.ekle(d, S.kutu(0.030, 0.026, w, 0.006), yer(x, 0.030, 0)); k.ekle(d, S.kutu(w, 0.020, 0.024, 0.005), yer(0, 0.020, x)); } k.ekle(d, S.halka(0.715, 0.032, 44, 8, [1.25, 0.8]), yer(0, 0.028, 0)); return k.bitir(); });
 
   // ================= Ödül sandığı =================
   function sandik() {
