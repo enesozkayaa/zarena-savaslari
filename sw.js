@@ -3,9 +3,10 @@
 // Oyunu güncelleyip yüklerken ONBELLEK numarasını 1 artır (oyun.js SURUM ile aynı).
 // =============================================================
 
-const ONBELLEK = 'zarena-savaslari-v22';
+const ONBELLEK = 'zarena-savaslari-v23';
 const DOSYALAR = [
-  './', 'index.html', 'style.css', 'esyalar.js', 'motor.js', 'insan.js', 'ejderha.js', 'masa.js', 'sahne.js', 'ag.js', 'ses.js', 'oyun.js',
+  './', 'index.html', 'style.css',
+  'gorsel.js', 'doku.js', 'gok.js', 'sekil.js', 'arena.js', 'insan-veri.js', 'model.js', 'esyalar.js', 'hareket.js', 'esya3b.js', 'silah3b.js', 'insan.js', 'fizik.js', 'efekt.js', 'aletler.js', 'seyirci-veri.js', 'seyirci.js', 'sahne.js', 'masa.js', 'dovus.js', 'ses.js', 'motor.js', 'ag.js', 'oyun.js',
   'manifest.webmanifest', 'ikonlar/ikon-192.png', 'ikonlar/ikon-512.png',
 ];
 

@@ -5,23 +5,32 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Zarena Savaşları</title>
   <meta name="description" content="Zarena Savaşları: zar at, en büyük atan ilk seçer! Kılıç mı süpürge mi? Kuşan ve arenada son kalan ol.">
-  <meta name="theme-color" content="#7a2a14">
+  <meta name="theme-color" content="#140d08">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="ikonlar/ikon-192.png">
   <link rel="apple-touch-icon" href="ikonlar/ikon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700;800;900&family=Cinzel:wght@600;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <canvas id="sahne"></canvas>
+  <div id="perde" data-yazi=""></div>
+  <div id="yukleme">
+    <div class="yukIc">
+      <div class="yukAd">ZARENA</div>
+      <div class="yukCubuk"><i id="yukDolu"></i></div>
+      <div id="yukYazi">Işıklar yakılıyor…</div>
+    </div>
+  </div>
 
   <!-- Giriş -->
   <section id="giris" class="ekran">
     <div class="kart">
-      <div class="baslik">ZARENA<br><span>SAVAŞLARI</span></div>
+      <div class="baslik">ZARENA<span>SAVAŞLARI</span></div>
       <p class="alt"><b>🎲 Zar at, eşyanı kap, arenaya çık!</b> En büyük zarı atan ilk seçer: kılıç mı, süpürge mi? Kıyafet alamayan donla dövüşür. Arenada son kalan ve en çok yere seren kazanır.</p>
       <label for="adim">Adın</label>
       <input id="adim" maxlength="14" placeholder="Adın" autocomplete="off">
@@ -32,7 +41,8 @@
         <button id="katilBtn">Katıl</button>
       </div>
       <p id="girisDurum" class="durum"></p>
-      <p id="girisSurum" class="surum"></p>
+      <label class="grafikSatir">🖥️ Görüntü kalitesi <select class="grafikSec"><option value="oto">Otomatik (önerilen)</option><option value="ultra">En yüksek</option><option value="yuksek">Yüksek</option><option value="orta">Orta</option><option value="dusuk">Düşük (en akıcı)</option></select></label>
+      <p class="surum"><span id="girisSurum"></span> · <a href="eski/">Eski görünümle oyna</a></p>
       <details class="nasil">
         <summary>📖 Nasıl oynanır?</summary>
         <ul>
@@ -42,7 +52,7 @@
           <li>⏱️ Seçim süreli! Süre biterse kalanların <b>en kötüsü</b> sana verilir. Herkesin faresi masada görünür. Fareyle sürükleyip masanın etrafında dönebilirsin.</li>
           <li>👕 Yuvalar: kafa, gövde, bacak, ayak, silah, kalkan. Aynı yuvadan yeni eşya alırsan eskisi gider. Kıyafeti olmayan donla, çıplak dövüşür ve canı az olur.</li>
           <li>⚔️ <b>Arena:</b> Herkes aynı anda dövüşür. Her yere seriş <b>+1</b>, ayakta kalan son kişi <b>+2</b> puan alır. Hedef puana ilk ulaşan kazanır.</li>
-          <li>🔴 Bir süre sonra alan daralır. Kırmızı alanın dışında kalan can kaybeder, herkes ortaya gelmek zorunda!</li>
+          <li>🔥 Bir süre sonra alan daralır: ateş çemberinin dışında kalan yanar, herkes ortaya gelmek zorunda!</li>
           <li>✨ Yerdeki güçlendirmeler: 🔮 mana (güçlü vuruş), 🧪 hız iksiri, ❤️ can iksiri, 🫧 koruma balonu.</li>
           <li>Bilgisayar: arenada ekrana tıkla, fareyle etrafa bak. WASD yürü, sol tık vur, sağ tık (ya da Shift) kalkan. Alt fareyi bırakır. K mikrofon.</li>
           <li>Telefon: soldaki çubukla yürü, sağda parmağını kaydırıp bak, ⚔️ ile vur (önündeki rakibe döner), 🛡️ basılı tutunca kalkan.</li>
@@ -128,6 +138,7 @@
     <div class="kart">
       <h2>☰ Menü</h2>
       <button id="menuDevamBtn" class="ana">▶️ Oyuna devam et</button>
+      <label class="grafikSatir">🖥️ Görüntü kalitesi <select class="grafikSec"><option value="oto">Otomatik (önerilen)</option><option value="ultra">En yüksek</option><option value="yuksek">Yüksek</option><option value="orta">Orta</option><option value="dusuk">Düşük (en akıcı)</option></select></label>
       <button id="menuLobiBtn">🏠 Herkesi bekleme odasına götür</button>
       <button id="menuCikBtn">🚪 Ana sayfaya dön (oyundan çık)</button>
       <p id="menuYazi" class="durum"></p>
@@ -157,7 +168,7 @@
       <div id="etkiler"></div>
       <ol id="puanTablo"></ol>
     </div>
-    <div id="ustOrta"><div id="kalanYazi"></div><div id="alanYazi"></div><div id="bossBar" class="gizli"><span>🐉 Ejderha</span><div class="bbCubuk"><i id="bossBarDolu"></i></div><b id="bossBarYazi"></b></div></div>
+    <div id="ustOrta"><div id="kalanYazi"></div><div id="alanYazi"></div></div>
     <div id="ustSag">
       <button id="mikBtn" title="Mikrofon (K)">🎤</button>
       <button id="sesBtn" title="Oyun sesi">🔊</button>
@@ -166,6 +177,7 @@
     <div id="akis"></div>
     <div id="buyukYazi"></div>
     <div id="nisan"></div>
+    <div id="dusukCan"></div>
     <div id="hasarFlas"></div>
     <div id="silahYazi"></div>
     <div id="ipucu" class="serbest"></div>
@@ -202,14 +214,29 @@
 
   <script src="https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="gorsel.js"></script>
+  <script src="doku.js"></script>
+  <script src="gok.js"></script>
+  <script src="sekil.js"></script>
+  <script src="arena.js"></script>
+  <script src="insan-veri.js"></script>
+  <script src="model.js"></script>
   <script src="esyalar.js"></script>
-  <script src="motor.js"></script>
+  <script src="hareket.js"></script>
+  <script src="esya3b.js"></script>
+  <script src="silah3b.js"></script>
   <script src="insan.js"></script>
-  <script src="ejderha.js"></script>
-  <script src="masa.js"></script>
+  <script src="fizik.js"></script>
+  <script src="efekt.js"></script>
+  <script src="aletler.js"></script>
+  <script src="seyirci-veri.js"></script>
+  <script src="seyirci.js"></script>
   <script src="sahne.js"></script>
-  <script src="ag.js"></script>
+  <script src="masa.js"></script>
+  <script src="dovus.js"></script>
   <script src="ses.js"></script>
+  <script src="motor.js"></script>
+  <script src="ag.js"></script>
   <script src="oyun.js"></script>
   <script>
     // iPhone sayfayı kendi kendine büyütmesin (iki parmak / çift dokunma)
